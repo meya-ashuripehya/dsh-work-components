@@ -38,15 +38,13 @@ export const SCENES = [
 ]
 
 /**
- * Match query (and optional current tool names) to scenes.
+ * Match the current query to scenes. Existing pins are selector context only:
+ * using them here would force every later search back into an earlier scene.
  * @param {string} query
- * @param {{ current?: string[] }} [opts]
  */
-export function matchScenes(query, opts = {}) {
+export function matchScenes(query) {
   const q = String(query || '')
-  const current = opts.current || []
-  const hay = q + '\n' + current.join('\n')
-  return SCENES.filter((s) => s.signals.some((re) => re.test(hay)))
+  return SCENES.filter((s) => s.signals.some((re) => re.test(q)))
 }
 
 /**

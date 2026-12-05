@@ -3,15 +3,17 @@
  *
  * 安装类型：
  *  - git：profile 以 link:/file: 指向本仓库检出 → git fetch + 与 origin/main 比较；
- *    应用：拒绝脏工作区；git pull --ff-only →（锁文件变更则 npm install）→ npm run build。
+ *    应用：拒绝脏工作区；git pull --ff-only →（锁文件或清单变了才 npm install，
+ *    且不覆盖已安装的 @deepseek-ai 包）→ npm run build。
  *  - npm：已发布包 → 查 registry dist-tags.latest；应用：下载 tarball（字节进度）后经官方
  *    `dsh plugin --profile <name> add <tarball>` 写入 profile（绝不手改 profile package.json）。
  *
  * 两种应用完成后均需重启 DeepSeek Harness 才能让已加载的服务端代码生效；client.js 重开设置页即可。
  * 状态落在 dataDir()/update-state.json（上次检查日、忽略版本、进行中的任务）。
  */
+import { createHash } from 'node:crypto'
 import { execFile, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,7 +26,43 @@ const STATE_FILE = 'update-state.json'
 const STAGING_DIR = 'update-staging'
 const REMOTE_REF = 'origin/main'
 const PACKAGE_NAME = PACKAGE_ID
+const DSH_SCOPE = '@deepseek-ai'
 const DWELL_OK = true // exported for tests via helpers
+
+/** 锁文件或 package.json 变了才需要重装。内容相同则跳过，避免 npm 把已对齐宿主的依赖装回锁文件里的旧版本。 */
+export function gitDepsChanged(before, after) {
+  if (!before || !after) return true
+  return before.lock !== after.lock || before.manifest !== after.manifest
+}
+
+function fileDigest(path) {
+  if (!existsSync(path)) return null
+  return createHash('sha256').update(readFileSync(path)).digest('hex')
+}
+
+function dependencySnapshot(root) {
+  return {
+    lock: fileDigest(join(root, 'package-lock.json')),
+    manifest: fileDigest(join(root, 'package.json')),
+  }
+}
+
+/** 把已安装的 @deepseek-ai 整目录移走。npm install 会按锁文件把这些包换成 registry 上的旧版本。 */
+export function parkInstalledScope(root, scope = DSH_SCOPE) {
+  const from = join(root, 'node_modules', scope)
+  if (!existsSync(from)) return null
+  const park = join(root, 'node_modules', `.updater-keep-${scope.replace(/[^\w.-]+/g, '_')}-${Date.now()}`)
+  renameSync(from, park)
+  return park
+}
+
+/** 删掉 npm 刚写下的同名目录，把挪走的原目录放回去。 */
+export function restoreInstalledScope(root, park, scope = DSH_SCOPE) {
+  if (!park || !existsSync(park)) return
+  const dest = join(root, 'node_modules', scope)
+  rmSync(dest, { recursive: true, force: true })
+  renameSync(park, dest)
+}
 
 export function localDateKey(d = new Date()) {
   const y = d.getFullYear()
@@ -414,6 +452,23 @@ function npmErrorTail(lines, max = 12) {
   return pick.slice(-max).join('\n')
 }
 
+/** 安装必须落在插件目录。宿主若带了 global / prefix / INIT_CWD，npm 会写到 profile 或全局目录，把那里的 DSH 包换掉。 */
+export function npmEnv(root) {
+  const env = {
+    ...process.env,
+    INIT_CWD: root,
+    npm_config_progress: 'false',
+    npm_config_fund: 'false',
+    npm_config_audit: 'false',
+    npm_config_update_notifier: 'false',
+    npm_config_global: 'false',
+  }
+  delete env.npm_config_prefix
+  delete env.npm_config_global_style
+  delete env.PREFIX
+  return env
+}
+
 async function runNpmInRoot(root, args, onLine) {
   const npm = resolveNpmCommand(root)
   const tail = []
@@ -422,7 +477,7 @@ async function runNpmInRoot(root, args, onLine) {
     try {
       child = spawn(npm.cmd, [...npm.pre, ...args], {
         cwd: root,
-        env: { ...process.env, npm_config_progress: 'false', npm_config_fund: 'false', npm_config_audit: 'false', npm_config_update_notifier: 'false' },
+        env: npmEnv(root),
         windowsHide: true,
         shell: npm.shell,
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -461,26 +516,38 @@ async function applyGitUpdate(install, report) {
       { status: 409, code: 'DIRTY' },
     )
   }
+  const beforeDeps = dependencySnapshot(root)
   report({ state: 'running', step: '正在拉取 origin/main…', progress: 10, mode: 'determinate' })
   await git(root, ['pull', '--ff-only', 'origin', 'main'], { timeout: 300_000 })
   report({ step: '正在检查依赖…', progress: 45 })
-  // 锁文件是否相对拉取前变化：简化为若存在 package-lock 则 npm install（幂等）
-  if (existsSync(join(root, 'package-lock.json')) || existsSync(join(root, 'package.json'))) {
-    report({ step: '正在安装依赖（npm install）…', progress: 55 })
+  if (!gitDepsChanged(beforeDeps, dependencySnapshot(root))) {
+    report({ step: '依赖清单未变化，保留已安装的 DSH 包', progress: 70 })
+  } else if (existsSync(join(root, 'package-lock.json')) || existsSync(join(root, 'package.json'))) {
+    report({ step: '正在安装依赖（保留已有的 @deepseek-ai 包）…', progress: 55 })
+    let parked = null
     try {
-      await runNpmInRoot(root, ['install', '--ignore-scripts', '--no-audit', '--no-fund'], (line) => {
-        report({ step: `正在安装依赖… ${line.slice(0, 80)}`, progress: 60 })
-      })
-    } catch (first) {
-      // 忽略 scripts 失败时再试普通 install；两次都失败时把第一次的错误也带上，便于判断真实原因。
+      parked = parkInstalledScope(root)
+    } catch (error) {
+      throw new Error(`无法移开已安装的 @deepseek-ai 依赖，已停止更新，避免 npm install 覆盖它们：${error.message}`)
+    }
+    try {
       try {
-        await runNpmInRoot(root, ['install', '--no-audit', '--no-fund'], (line) => {
-          report({ step: `正在安装依赖… ${line.slice(0, 80)}`, progress: 62 })
+        await runNpmInRoot(root, ['install', '--ignore-scripts', '--no-audit', '--no-fund'], (line) => {
+          report({ step: `正在安装依赖… ${line.slice(0, 80)}`, progress: 60 })
         })
-      } catch (second) {
-        const firstTail = first?.npmTail ? `\n（首次 --ignore-scripts 尝试）\n${first.npmTail}` : ''
-        throw Object.assign(new Error(`${second.message}${firstTail}`), { npmVia: second.npmVia, npmTail: second.npmTail })
+      } catch (first) {
+        // 忽略 scripts 失败时再试普通 install；两次都失败时把第一次的错误也带上，便于判断真实原因。
+        try {
+          await runNpmInRoot(root, ['install', '--no-audit', '--no-fund'], (line) => {
+            report({ step: `正在安装依赖… ${line.slice(0, 80)}`, progress: 62 })
+          })
+        } catch (second) {
+          const firstTail = first?.npmTail ? `\n（首次 --ignore-scripts 尝试）\n${first.npmTail}` : ''
+          throw Object.assign(new Error(`${second.message}${firstTail}`), { npmVia: second.npmVia, npmTail: second.npmTail })
+        }
       }
+    } finally {
+      restoreInstalledScope(root, parked)
     }
   }
   report({ step: '正在构建…', progress: 80 })

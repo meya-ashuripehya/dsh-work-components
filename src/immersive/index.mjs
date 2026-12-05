@@ -185,7 +185,10 @@ export function createImmersiveFeature(ctx, getConfig, options = {}) {
     keep: () => settings().keep,
     directOf: (sessionId) => isOwnerTurn(sessionId),
     pinsOf: (sessionId) => options.pins?.list?.(sessionId) || [],
-    hint: (sessionId) => personaHint(getConfig()?.immersiveHint, { direct: isOwnerTurn(sessionId) }),
+    // 空白测试预设仍收敛工具，但不能在请求层重新塞入系统提示。
+    hint: (sessionId) => presetOfSession(sessionId) === 'first50-find-tools'
+      ? ''
+      : personaHint(getConfig()?.immersiveHint, { direct: isOwnerTurn(sessionId) }),
     onRewrite: noteRewrite,
     markAgentLoopRequest,
   }
@@ -297,6 +300,12 @@ export function createImmersiveFeature(ctx, getConfig, options = {}) {
   return {
     sync,
     roleOf,
+    managesToolDiscovery(sessionId) {
+      if (disposed || !settings().enabled || !wrapReady) return false
+      // 前台已按角色收敛；访客助手也只拿开放集合，不能被再次换成不可调用的 find_tools。
+      const role = roleOf(sessionId)
+      return role === 'persona' || role === 'helper-open'
+    },
     state() {
       return {
         status: state.status,

@@ -1,10 +1,19 @@
 /**
- * 发往 Google / Gemini / Vertex 的工具 schema：折叠 draft-04 元组 items: [...]。
- * 本仓库没有独立的 google-tool-cap；宿主主循环经 llm.stream / prepareCall（以及 llm/stream 瀑布）把
- * MCP / deepslate 一类工具原样交给适配器，聊天室视频席位则走 toGeminiTools，都不经过 chatroom schemas()。
+ * 发出前折叠工具参数里的 draft-04 元组 items: [...]。
+ * DeepSeek 对 mcp__deepslate__render_blocks 的 size 会回 HTTP 400：
+ * items 必须是 boolean 或 object，不能是 [{"type":"number"}, ...]。
+ * Gemini / Vertex / xAI / Claude 同样拒绝这种写法。
+ * 宿主主循环经 llm.stream / prepareCall / streamWithRegistration 把请求交给适配器。
+ * deepseek-flash 的 model.toolUpdate 有值时，适配器丢掉 options.tools，
+ * 改发 toolHistory.tools / updates[].additions（projectToolUpdates）。
+ * 只改 options.tools 时，HTTP 正文里的 size.items 仍是三元数组。
  * 净化逻辑只复用 chatroom/schema-sanitize.mjs。
  */
-import { sanitizeToolSchemas } from '../chatroom/schema-sanitize.mjs'
+import { sanitizeToolHistory, sanitizeToolSchemas } from '../chatroom/schema-sanitize.mjs'
+import { onCwdAssemble, stripCwdMessages, wrapSystemPromptForCwd, unwrapSystemPromptForCwd, sessionUsesNoTools } from '../host-context/cwd.mjs'
+import { withoutToolDeclarations } from '../host-context/tool-free.mjs'
+import { stripControlMessages } from '../session-controls/request.mjs'
+import { installMultipartImageUploadGuard } from '../host-context/multipart.mjs'
 
 const STREAM_FLAG = '__dshGoogleSchemaSanitize'
 const originals = new WeakMap()
@@ -15,29 +24,62 @@ export function isGoogleFamilyProvider(provider) {
   return p.includes('google') || p.includes('gemini') || p.includes('vertex')
 }
 
-function googleTools(options) {
+function requestTools(options) {
   if (!options || typeof options !== 'object') return null
-  if (!isGoogleFamilyProvider(options.provider)) return null
   if (!Array.isArray(options.tools) || options.tools.length === 0) return null
   return options.tools
 }
 
-/** 复制请求并净化 tools。非 Google、或没有 tools 时返回原引用。不修改输入。 */
+function requestMessages(options) {
+  const cwd = stripCwdMessages(options)
+  return stripControlMessages(cwd || options.messages) || cwd
+}
+
+/** 复制请求并净化 tools 与 toolHistory。两者都没有时返回原引用。不修改输入。任何服务商都折叠元组 items。 */
 export function sanitizeGoogleRequest(options) {
-  const tools = googleTools(options)
-  if (!tools) return options
-  return { ...options, tools: sanitizeToolSchemas(tools) }
+  if (!options || typeof options !== 'object') return options
+  if (sessionUsesNoTools(options.sessionId)) options = withoutToolDeclarations(options)
+  const tools = requestTools(options)
+  const history = sanitizeToolHistory(options.toolHistory)
+  const messages = requestMessages(options)
+  if (!tools && history === options.toolHistory && !messages) return options
+  const next = { ...options }
+  if (tools) next.tools = sanitizeToolSchemas(tools)
+  if (history !== options.toolHistory) next.toolHistory = history
+  if (messages) next.messages = messages
+  return next
 }
 
 /**
- * 就地替换 options.tools（llm/stream 瀑布的最终回调闭包住原对象，只能改这个对象）。
+ * 就地替换 options.tools / toolHistory（llm/stream 瀑布的最终回调闭包住原对象，只能改这个对象）。
  * 冻结对象会抛错，由调用方吞掉；方法包装会先复制，不依赖这里。
  */
 export function applyGoogleToolSanitize(options) {
-  const tools = googleTools(options)
-  if (!tools) return false
-  options.tools = sanitizeToolSchemas(tools)
-  return true
+  if (!options || typeof options !== 'object') return false
+  let changed = false
+  if (sessionUsesNoTools(options.sessionId)) {
+    const stripped = withoutToolDeclarations(options)
+    options.tools = stripped.tools
+    if (stripped.toolHistory) options.toolHistory = stripped.toolHistory
+    if (stripped.messages) options.messages = stripped.messages
+    changed = true
+  }
+  const tools = requestTools(options)
+  if (tools) {
+    options.tools = sanitizeToolSchemas(tools)
+    changed = true
+  }
+  const history = sanitizeToolHistory(options.toolHistory)
+  if (history !== options.toolHistory) {
+    options.toolHistory = history
+    changed = true
+  }
+  const messages = requestMessages(options)
+  if (messages) {
+    options.messages = messages
+    changed = true
+  }
+  return changed
 }
 
 function wrapPreparedStream(prepared) {
@@ -53,7 +95,9 @@ function wrapPreparedStream(prepared) {
 }
 
 /**
- * 包住一个 LlmRuntime：stream 与 prepareCall().stream 在进入适配器前净化 Google 工具 schema。
+ * 包住一个 LlmRuntime：stream、prepareCall().stream、streamWithRegistration
+ * 在进入适配器前折叠 tools 与 toolHistory 里的元组 items。
+ * 宿主 prepared.stream 内部调用的是 this.streamWithRegistration，不经过 llm.stream。
  * 已包装过则不再套一层。返回是否因此处于已包装状态。
  */
 export function wrapLlmForGoogleSchemas(llm) {
@@ -84,7 +128,19 @@ export function wrapLlmForGoogleSchemas(llm) {
     originals.set(llm, rec)
     did = true
   }
-  return did || !!(llm.stream?.[STREAM_FLAG] || llm.prepareCall?.[STREAM_FLAG])
+  if (typeof llm.streamWithRegistration === 'function' && !llm.streamWithRegistration[STREAM_FLAG]) {
+    const prev = llm.streamWithRegistration
+    function streamWithRegistration(options, prepared) {
+      return prev.call(this, sanitizeGoogleRequest(options), prepared)
+    }
+    streamWithRegistration[STREAM_FLAG] = true
+    llm.streamWithRegistration = streamWithRegistration
+    const rec = originals.get(llm) || {}
+    if (!rec.streamWithRegistration) rec.streamWithRegistration = prev
+    originals.set(llm, rec)
+    did = true
+  }
+  return did || !!(llm.stream?.[STREAM_FLAG] || llm.prepareCall?.[STREAM_FLAG] || llm.streamWithRegistration?.[STREAM_FLAG])
 }
 
 /** 仅当当前方法仍是本模块包上去的那一层时还原。 */
@@ -93,6 +149,7 @@ export function unwrapLlmForGoogleSchemas(llm) {
   if (!rec) return
   if (llm.stream?.[STREAM_FLAG] && rec.stream) llm.stream = rec.stream
   if (llm.prepareCall?.[STREAM_FLAG] && rec.prepareCall) llm.prepareCall = rec.prepareCall
+  if (llm.streamWithRegistration?.[STREAM_FLAG] && rec.streamWithRegistration) llm.streamWithRegistration = rec.streamWithRegistration
   originals.delete(llm)
 }
 
@@ -118,9 +175,13 @@ function onLlmStream(options, next) {
 export function createGoogleSchemaGuard(ctx) {
   const log = ctx?.logger
   const wrapped = new Set()
+  const promptServices = new Set()
   let disposed = false
+  let releaseUploadGuard = null
   let offStream = null
+  let offAssemble = null
   let injectFork = null
+  let promptFork = null
   let announced = false
 
   function consider(llm) {
@@ -133,16 +194,34 @@ export function createGoogleSchemaGuard(ctx) {
   function announce() {
     if (announced) return
     announced = true
-    log?.info?.('dsh-workbench: Gemini/Vertex 工具参数里的元组 items 会在发出前折叠')
+    log?.info?.('dsh-workbench: 工具参数里的元组 items 会在发出前折叠')
   }
 
   function sync() {
     if (disposed) return
+    if (!releaseUploadGuard) releaseUploadGuard = installMultipartImageUploadGuard()
+    const systemPrompt = service(ctx, 'systemPrompt')
+    if (wrapSystemPromptForCwd(systemPrompt)) promptServices.add(systemPrompt)
+    if (!promptFork && typeof ctx?.inject === 'function') {
+      promptFork = ctx.inject(['systemPrompt'], (sub) => {
+        if (disposed) return
+        const prompt = service(sub, 'systemPrompt')
+        if (wrapSystemPromptForCwd(prompt)) promptServices.add(prompt)
+      }) || true
+    }
     if (consider(service(ctx, 'llm'))) announce()
     try {
       const engine = service(ctx, 'compaction')
       if (consider(engine?.ctx?.llm)) announce()
     } catch { /* compaction 未就绪 */ }
+    if (!offAssemble && typeof ctx?.on === 'function') {
+      try {
+        const off = ctx.on('system-prompt/assemble', onCwdAssemble, { prepend: true })
+        offAssemble = typeof off === 'function' ? off : true
+      } catch (error) {
+        log?.warn?.('dsh-workbench: cwd context strip cannot hook system-prompt/assemble', error?.name || 'error')
+      }
+    }
     if (!offStream && typeof ctx?.on === 'function') {
       try {
         const off = ctx.on('llm/stream', onLlmStream)
@@ -171,10 +250,18 @@ export function createGoogleSchemaGuard(ctx) {
     sync,
     dispose() {
       disposed = true
+      releaseUploadGuard?.()
+      releaseUploadGuard = null
       if (typeof offStream === 'function') { try { offStream() } catch { /* ignore */ } }
+      if (typeof offAssemble === 'function') { try { offAssemble() } catch { /* ignore */ } }
       offStream = null
+      offAssemble = null
       for (const llm of wrapped) unwrapLlmForGoogleSchemas(llm)
       wrapped.clear()
+      for (const systemPrompt of promptServices) unwrapSystemPromptForCwd(systemPrompt)
+      promptServices.clear()
+      try { promptFork?.dispose?.() } catch { /* ignore */ }
+      promptFork = null
       try { injectFork?.dispose?.() } catch { /* ignore */ }
       injectFork = null
     },

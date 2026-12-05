@@ -1,34 +1,15 @@
-/**
- * Wrap llm.prepareCall + llm.stream / streamWithRegistration so Google/Vertex
- * requests never send >512 functionDeclarations — when discovery mode is on.
- *
- * Critical: agent-loop calls prepareCall WITHOUT tools, then
- * preparedCall.stream(request) with the full tool list. callConfigEquals does
- * not include tools, so we MUST rewrite on the prepared stream path too —
- * skipping rewrite when prepared != null was the bug that left 745 tools on Vertex.
- *
- * When googleToolCapEnabled is off, rewriteOptions is a no-op (pre-discovery:
- * pass the full tool list). That can hit Vertex's 512 functionDeclarations
- * limit again (INVALID_ARGUMENT / 400).
- */
+/** 所有模型按需加载本插件工具；同时覆盖普通、prepared 和增量声明请求路径。 */
 import {
   selectExposedTools,
   historyUsedToolNames,
-  VERTEX_FUNCTION_DECLARATIONS_CAP,
   isGoogleToolCapProvider,
 } from './expose.mjs'
 import { SESSION_FIND_TOOLS } from './find-tools.mjs'
 import { sanitizeToolSchemas } from '../chatroom/schema-sanitize.mjs'
+import { withoutToolDeclarations } from '../host-context/tool-free.mjs'
 
 const WRAP_FLAG = '__dshGoogleToolCapWrap'
-
-function hardCapTools(tools, cap, log) {
-  if (!Array.isArray(tools) || tools.length <= cap) return tools
-  log?.error?.(
-    `dsh-workbench google-tool-cap: HARD CAP slice ${tools.length} → ${cap} (safety net)`,
-  )
-  return tools.slice(0, cap)
-}
+const DEPS_FLAG = '__dshToolDiscoveryDeps'
 
 function preserveAgentLoopMark(original, next, markAgentLoopRequest) {
   if (!next || next === original || typeof markAgentLoopRequest !== 'function') return next
@@ -161,45 +142,77 @@ function withLatencyProbe(streamFn, options, log) {
   }
 }
 
-export function rewriteOptions(options, { pins, log, markAgentLoopRequest, isEnabled } = {}) {
-  if (!options || !isGoogleToolCapProvider(options.provider)) return options
-  const tools = options.tools
-  if (!Array.isArray(tools)) return options
+// 保留外部工具的增量历史，只把本插件声明收敛为本次已加载的工具。
+export function discoveryToolHistory(history, selected, isOwned) {
+  if (!history || !Array.isArray(history.tools)) return history
+  const injectedFinder = selected.includes(SESSION_FIND_TOOLS)
+  const isLocal = (t) => isOwned(t?.name) || (injectedFinder && t?.name === 'find_tools')
+  const activate = (t) => {
+    if (!t.deferLoading) return t
+    const next = { ...t }
+    delete next.deferLoading
+    return next
+  }
+  return {
+    ...history,
+    tools: [...history.tools.filter((t) => !isLocal(t)), ...selected.filter(isLocal).map(activate)],
+    ...(Array.isArray(history.updates) ? { updates: history.updates.map((u) => Array.isArray(u?.additions)
+      ? { ...u, additions: u.additions.filter((t) => !isLocal(t)) } : u) } : {}),
+  }
+}
 
-  let nextTools = tools
-  // Setting off = pre-discovery: pass all available tools (may exceed Vertex 512).
-  // Still sanitize schemas below so Gemini/Vertex never see tuple items arrays.
-  if (discoveryEnabled({ isEnabled }) && tools.length > VERTEX_FUNCTION_DECLARATIONS_CAP) {
-    const sessionId = options.sessionId
-    const pinList = pins?.list?.(sessionId) || []
-    const used = historyUsedToolNames(options.messages)
-    const { tools: selected, mode, dropped, kept } = selectExposedTools({
-      tools,
-      provider: options.provider,
-      cap: VERTEX_FUNCTION_DECLARATIONS_CAP,
-      pins: pinList,
-      historyUsed: used,
-      findToolsSchema: SESSION_FIND_TOOLS,
+/** 与被收敛的增量定义同步移除消息引用，保留消息 ID 供宿主核对历史完整性。 */
+export function discoveryMessages(messages, selected, isOwned) {
+  if (!Array.isArray(messages)) return messages
+  const injectedFinder = selected.includes(SESSION_FIND_TOOLS)
+  let changed = false
+  const next = messages.map((message) => {
+    if (message?.role !== 'developer' || !Array.isArray(message.content)) return message
+    const content = message.content.filter((block) => {
+      if (block.type !== 'tool-addition' && block.type !== 'tool-removal') return true
+      return !isOwned(block.toolName) && !(injectedFinder && block.toolName === 'find_tools')
     })
-    if (mode !== 'passthrough') {
-      nextTools = hardCapTools(selected, VERTEX_FUNCTION_DECLARATIONS_CAP, log)
-      log?.warn?.(
-        `dsh-workbench google-tool-cap: discovery mode provider=${options.provider} kept=${kept} dropped=${dropped} pins=${pinList.length} sent=${nextTools.length}`,
-      )
+    if (content.length === message.content.length) return message
+    changed = true
+    return { ...message, content }
+  })
+  return changed ? next : messages
+}
+
+export function rewriteOptions(options, { pins, log, markAgentLoopRequest, isEnabled, isOwned = () => false, getOwnedNames, shouldDiscover, discoveryOnly, withoutTools } = {}) {
+  if (options && withoutTools?.(options.sessionId) === true) {
+    return preserveAgentLoopMark(options, withoutToolDeclarations(options), markAgentLoopRequest)
+  }
+  if (!options || !Array.isArray(options.tools)) return options
+  const ownedNames = getOwnedNames?.(options.sessionId)
+  if (ownedNames) isOwned = (name) => ownedNames.has(name)
+  // 空白测试预设的发现模式也收敛宿主声明，不依赖沉浸模式或额外系统提示。
+  if (discoveryOnly?.(options.sessionId) === true) isOwned = () => true
+  const tools = options.tools
+  let nextTools = tools
+  let history = options.toolHistory
+  let messages = options.messages
+  if (discoveryEnabled({ isEnabled }) && shouldDiscover?.(options.sessionId) !== false) {
+    const pinList = pins?.list?.(options.sessionId) || []
+    const result = selectExposedTools({
+      tools, provider: options.provider, pins: pinList,
+      historyUsed: historyUsedToolNames(options.messages), findToolsSchema: SESSION_FIND_TOOLS, isOwned,
+    })
+    nextTools = result.tools
+    history = discoveryToolHistory(history, nextTools, isOwned)
+    messages = discoveryMessages(messages, nextTools, isOwned)
+    if (result.mode === 'discovery') {
+      if (result.dropped) log?.debug?.(`dsh-workbench tool-discovery: provider=${options.provider} hidden=${result.dropped} sent=${nextTools.length}`)
     }
   }
-
-  nextTools = sanitizeToolSchemas(nextTools)
-
-  // Prefer in-place mutation so the agent-loop WeakSet mark stays on the same object.
+  // 参数净化已有独立全模型守卫；这里保留原有 Google 路径。
+  if (isGoogleToolCapProvider(options.provider)) nextTools = sanitizeToolSchemas(nextTools)
+  const patch = { tools: nextTools, ...(history !== options.toolHistory ? { toolHistory: history } : {}),
+    ...(messages !== options.messages ? { messages } : {}) }
   if (!Object.isFrozen(options)) {
-    try {
-      options.tools = nextTools
-      return options
-    } catch {}
+    try { Object.assign(options, patch); return options } catch {}
   }
-  const next = { ...options, tools: nextTools }
-  return preserveAgentLoopMark(options, next, markAgentLoopRequest)
+  return preserveAgentLoopMark(options, { ...options, ...patch }, markAgentLoopRequest)
 }
 
 /**
@@ -208,13 +221,15 @@ export function rewriteOptions(options, { pins, log, markAgentLoopRequest, isEna
  */
 export function wrapLlmForGoogleToolCap(llm, deps) {
   if (!llm || typeof llm.stream !== 'function') return false
-  if (llm[WRAP_FLAG] && llm.stream === llm[WRAP_FLAG]) return true
-
+  if (llm[DEPS_FLAG]) {
+    llm[DEPS_FLAG].deps = deps
+    return true
+  }
+  // 热重载时更新归属判断，不能让旧包装一直读取已卸载插件的空目录。
+  const holder = { deps }
+  llm[DEPS_FLAG] = holder
   const log = deps.log
-  const pins = deps.pins
-  const markAgentLoopRequest = deps.markAgentLoopRequest
-  const isEnabled = deps.isEnabled
-  const rewrite = (options) => rewriteOptions(options, { pins, log, markAgentLoopRequest, isEnabled })
+  const rewrite = (options) => rewriteOptions(options, holder.deps)
 
   const boundStream = llm.stream.bind(llm)
   const boundPrepare = typeof llm.prepareCall === 'function' ? llm.prepareCall.bind(llm) : null
@@ -267,4 +282,4 @@ export function unwrapLlmGoogleToolCap(llm) {
   return true
 }
 
-export { rewriteOptions as rewriteOptionsForTest, hardCapTools as hardCapToolsForTest }
+export { rewriteOptions as rewriteOptionsForTest }

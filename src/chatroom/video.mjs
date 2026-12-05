@@ -125,8 +125,14 @@ export function shortVideoLink(raw) {
   const douyin = /^(?:www\.|www\.ies)?douyin\.com$/.test(host) || host === 'iesdouyin.com'
   const tiktok = /^(?:www\.|m\.)?tiktok\.com$/.test(host)
   const kind = douyin || host === 'v.douyin.com' ? 'douyin' : 'tiktok'
-  const m = douyin ? u.pathname.match(/^\/(?:video|share\/video)\/(\d+)\/?$/) : tiktok ? u.pathname.match(/^\/@[^/]+\/video\/(\d+)\/?$/) : null
-  if (m) return { kind, id: m[1], url: kind === 'douyin' ? `https://www.douyin.com/video/${m[1]}` : `https://www.tiktok.com${u.pathname.replace(/\/$/, '')}` }
+  // 抖音图文作品走 /note/<id>，视频走 /video/<id>，分享页两种都可能带 share/ 前缀。
+  // 只认 video 会把图文链接挡在入口外，上游连判型的机会都没有。
+  const m = douyin ? u.pathname.match(/^\/(?:share\/)?(video|note)\/(\d+)\/?$/) : tiktok ? u.pathname.match(/^\/@[^/]+\/video\/(\d+)\/?$/) : null
+  if (m) {
+    const douyinSeg = douyin ? m[1] : ''
+    const douyinId = douyin ? m[2] : m[1]
+    return { kind, id: douyinId, url: kind === 'douyin' ? `https://www.douyin.com/${douyinSeg}/${douyinId}` : `https://www.tiktok.com${u.pathname.replace(/\/$/, '')}` }
+  }
   if (host === 'v.douyin.com' || /^(?:vm|vt)\.tiktok\.com$/.test(host) || (tiktok && u.pathname.startsWith('/t/'))) {
     const token = u.pathname.match(/^\/(?:t\/)?([A-Za-z0-9_-]{4,80})\/?$/)?.[1]
     if (token) return { kind, id: `share-${token}`, url: `https://${host}${u.pathname.replace(/\/?$/, '/')}` }
@@ -276,7 +282,7 @@ export function responseText(j) {
  * 带一个视频向 Gemini 发一次请求。成功 { ok: true, text, via }；失败 { ok: false, error }（error 已脱敏）。
  * 远端文件不可用时作废记录并重新上传一次。
  */
-export async function generateWithVideo({ fetchImpl, apiKey, model = VIDEO_MODEL, meta, load, saveRemote, system, prompt, start, end, maxTokens = 4096, base = GEMINI_API_BASE, signal, inlineMax, now, sleep, waitMs, credentialSource = 'apiKey', getAccessToken, vertexProject, vertexLocation, videoBucket, videoBucketPrefix, gcsTask, gcsState, dataRoot }) {
+export async function generateWithVideo({ fetchImpl, apiKey, model = VIDEO_MODEL, meta, load, saveRemote, system, prompt, start, end, maxTokens = 16384, base = GEMINI_API_BASE, signal, inlineMax, now, sleep, waitMs, credentialSource = 'apiKey', getAccessToken, vertexProject, vertexLocation, videoBucket, videoBucketPrefix, gcsTask, gcsState, dataRoot }) {
   const sa = credentialSource === 'serviceAccount'
   if (!sa && !apiKey) return { ok: false, error: '未配置 Gemini API 密钥' }
   if (sa && (!vertexProject || typeof getAccessToken !== 'function')) return { ok: false, error: SA_FILE_PROBLEM }
@@ -293,7 +299,12 @@ export async function generateWithVideo({ fetchImpl, apiKey, model = VIDEO_MODEL
     const body = {
       ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
       contents: [{ role: 'user', parts: [withRange(vp.part, { start, end }), { text: prompt }] }],
-      generationConfig: { maxOutputTokens: maxTokens },
+      generationConfig: {
+        maxOutputTokens: maxTokens,
+        // thinking 与正文共用输出预算：给 thinking 一个明确上限，正文才不会被挤掉。
+        // 完全不思考会明显降低总结质量（尤其长视频/叙事类），全放开又会把预算吃光截断正文。
+        thinkingConfig: { thinkingBudget: 2048 },
+      },
     }
     let res
     if (sa) {
@@ -341,9 +352,11 @@ export async function generateWithVideo({ fetchImpl, apiKey, model = VIDEO_MODEL
       r = await withRetry(() => once(true))
     }
     const text = responseText(r.j)
-    const block = r.j?.promptFeedback?.blockReason || (r.j?.candidates?.[0]?.finishReason === 'SAFETY' ? 'SAFETY' : '')
+    const finish = r.j?.candidates?.[0]?.finishReason || ''
+    const block = r.j?.promptFeedback?.blockReason || (finish === 'SAFETY' ? 'SAFETY' : '')
     if (!text) return { ok: false, error: block ? `Gemini 拒绝处理（${block}）` : 'Gemini 没有返回内容' }
-    return { ok: true, text, via: r.via }
+    // 输出预算用尽时 Gemini 会直接截断正文；标记出来，让上层知道这段不完整。
+    return { ok: true, text, via: r.via, ...(finish === 'MAX_TOKENS' ? { truncated: true } : {}) }
   } catch (e) {
     if (signal?.aborted) return { ok: false, error: '已取消' }
     const redactKey = sa ? '' : apiKey
@@ -386,7 +399,7 @@ export const DESCRIBE_VIDEO_PROMPT = [
 
 export async function describeVideo(o) {
   const prompt = o.prompt || DESCRIBE_VIDEO_PROMPT
-  const r = await generateWithVideo({ ...o, system: o.system || VIDEO_SYSTEM, prompt, maxTokens: o.maxTokens || 4096 })
+  const r = await generateWithVideo({ ...o, system: o.system || VIDEO_SYSTEM, prompt, maxTokens: o.maxTokens || 16384 })
   if (!r.ok) return r
   const cap = o.maxChars == null ? DESCRIBE_MAX_CHARS : Number(o.maxChars)
   return { ...r, text: Number.isFinite(cap) && cap >= 0 ? r.text.slice(0, cap) : r.text }
@@ -403,7 +416,7 @@ export async function askVideo(o) {
   const q = String(o.question || '').replace(/\s+/g, ' ').trim().slice(0, 1000)
   const range = rangeLabel(o)
   const prompt = o.prompt || `A housemate asks about this video${range ? ` (only the part ${range})` : ''}:\n${q}\n\nAnswer in the language of the question. Mark what you saw or heard with timestamps like [m:ss] (relative to the full video). If the video doesn't show it, say so plainly.`
-  const r = await generateWithVideo({ ...o, system: o.system || VIDEO_SYSTEM, prompt, maxTokens: o.maxTokens || 4096 })
+  const r = await generateWithVideo({ ...o, system: o.system || VIDEO_SYSTEM, prompt, maxTokens: o.maxTokens || 16384 })
   if (!r.ok) return r
   const cap = o.maxChars == null ? ANSWER_MAX_CHARS : Number(o.maxChars)
   return { ...r, text: Number.isFinite(cap) && cap >= 0 ? r.text.slice(0, cap) : r.text }

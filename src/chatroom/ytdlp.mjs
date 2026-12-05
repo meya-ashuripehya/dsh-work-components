@@ -6,12 +6,13 @@
 import { execFile } from 'node:child_process'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { ytdlpProxyPlan } from '../video/download-proxy.mjs'
 
 export const YTDLP_MISSING = '未检测到 yt-dlp：观看哔哩哔哩视频需要 yt-dlp。可在「多模态 › 视频理解」中点击「下载 yt-dlp」，或自行安装并加入 PATH（无需重启）。'
 
-function run(cmd, args, { timeout = 10000, signal } = {}) {
+function run(cmd, args, { timeout = 10000, signal, env } = {}) {
   return new Promise((resolve) => {
-    execFile(cmd, args, { timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024, signal }, (err, stdout, stderr) => resolve({ err, stdout: String(stdout || ''), stderr: String(stderr || '') }))
+    execFile(cmd, args, { timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024, signal, ...(env ? { env } : {}) }, (err, stdout, stderr) => resolve({ err, stdout: String(stdout || ''), stderr: String(stderr || '') }))
   })
 }
 
@@ -32,13 +33,22 @@ export function ytdlpReason(stderr, maxBytes) {
  * candidates()：按顺序尝试的程序 [{ bin, source }]（source：setting / path / downloaded）；不给时只试 PATH 上的 bin。
  * @param {{ bin?: string, candidates?: () => Array<{ bin: string, source: string }>, runImpl?: typeof run, ttlMs?: number, now?: () => number }} [o]
  */
-export function createYtdlp({ bin = 'yt-dlp', candidates, runImpl = run, ttlMs = 10 * 60 * 1000, now = () => Date.now() } = {}) {
+export function createYtdlp({ bin = 'yt-dlp', candidates, runImpl = run, ttlMs = 10 * 60 * 1000, now = () => Date.now(), getConfig } = {}) {
   let cached = null
   const list = () => {
     let c = []
     try { c = typeof candidates === 'function' ? candidates() || [] : [] } catch { c = [] }
     c = c.filter((x) => x && typeof x.bin === 'string' && x.bin.trim())
     return c.length ? c : [{ bin, source: 'path' }]
+  }
+  /** 显式 proxy 优先；否则在提供了 getConfig 时按「哔哩哔哩下载使用代理」决定。未提供时不改 yt-dlp 的默认网络。 */
+  function planOf(explicit) {
+    if (explicit !== undefined) {
+      const url = String(explicit || '').trim()
+      return ytdlpProxyPlan(url ? { videoBilibiliProxy: true, proxy: url } : { videoBilibiliProxy: false }, {})
+    }
+    if (typeof getConfig !== 'function') return null
+    return ytdlpProxyPlan(getConfig() || {})
   }
   /** 依次探测，返回第一个能运行的 { version, bin, source }；都不行时 version 为 ''。结果缓存 10 分钟。 */
   async function resolve() {
@@ -61,9 +71,13 @@ export function createYtdlp({ bin = 'yt-dlp', candidates, runImpl = run, ttlMs =
   /** 清除检测缓存（下载 / 更新 yt-dlp、改了路径设置后调用）。 */
   function reset() { cached = null }
   /** 读取元数据：yt-dlp -J --no-playlist */
-  async function probe(url, { signal } = {}) {
+  async function probe(url, { signal, proxy } = {}) {
     const use = (await resolve()).bin || bin
-    const r = await runImpl(use, ['-J', '--no-playlist', url], { timeout: 120000, signal })
+    const plan = planOf(proxy)
+    const args = ['-J', '--no-playlist']
+    if (plan) args.push('--proxy', plan.url)
+    args.push(url)
+    const r = await runImpl(use, args, { timeout: 120000, signal, ...(plan ? { env: plan.env } : {}) })
     if (r.err) return { ok: false, error: ytdlpReason(r.stderr || r.err?.message, 20 * 1024 * 1024) }
     try {
       const info = JSON.parse(r.stdout || '{}')
@@ -73,14 +87,16 @@ export function createYtdlp({ bin = 'yt-dlp', candidates, runImpl = run, ttlMs =
     }
   }
   /** 下载到 dir，返回 { ok: true, path, bytes } 或 { ok: false, error }。 */
-  async function download(url, dir, { maxBytes, maxHeight = 480, maxFilesizeM, signal } = {}) {
+  async function download(url, dir, { maxBytes, maxHeight = 480, maxFilesizeM, signal, proxy } = {}) {
     const mb = maxFilesizeM != null ? maxFilesizeM : Math.max(1, Math.floor(maxBytes / 1024 / 1024))
     const h = Math.max(144, Math.min(2160, Math.floor(Number(maxHeight) || 480)))
     const args = ['--no-playlist', '--no-progress', '--no-part', '-S', `res:${h},+size`, '-f', 'bv*+ba/b', '--merge-output-format', 'mp4']
     if (maxFilesizeM !== false && mb > 0) args.push('--max-filesize', `${mb}M`)
+    const plan = planOf(proxy)
+    if (plan) args.push('--proxy', plan.url)
     args.push('-o', join(dir, '%(id)s.%(ext)s'), url)
     const use = (await resolve()).bin || bin
-    const r = await runImpl(use, args, { timeout: 300000, signal })
+    const r = await runImpl(use, args, { timeout: 300000, signal, ...(plan ? { env: plan.env } : {}) })
     let files = []
     try { files = (await readdir(dir)).filter((f) => !/\.(part|ytdl|tmp)$/i.test(f)) } catch {}
     if (r.err && !files.length) return { ok: false, error: ytdlpReason(r.stderr || r.err?.message, maxBytes) }

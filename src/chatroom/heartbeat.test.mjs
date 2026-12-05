@@ -138,6 +138,8 @@ test('listSessionsFromProjCache: titles from rows.title, skip blank/cron/empty',
   write('cron-exec-cron_x-1', { title: { val: '定时' }, sessionListMetadata: { val: { blank: false } } })
   write('room-1', { title: { val: '聊天室：中转站' }, sessionListMetadata: { val: { blank: false } } })
   write('named', { name: { val: '仅名称' }, sessionListMetadata: { val: { blank: false } } })
+  write('archived', { title: { val: '已归档' } })
+  writeFileSync(join(home, 'storages', 'workspace.json'), JSON.stringify({ global: { archivedSessionIds: ['archived'] } }))
   try {
     assert.deepEqual(listSessionsFromProjCache(home).sort((a, b) => a.id.localeCompare(b.id)), [
       { id: 'named', title: '仅名称', chatroom: false },
@@ -164,7 +166,8 @@ test('listSessions: merges projcache titles with live title projection', async (
   const prev = process.env.DSH_HOME
   process.env.DSH_HOME = home
   try {
-    const live = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'cron-exec-x' }]
+    writeFileSync(join(home, 'storages', 'workspace.json'), JSON.stringify({ global: { archivedSessionIds: ['archived'] } }))
+    const live = [{ id: 'a' }, { id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'archived', title: '已归档' }, { id: 'cron-exec-x' }]
     const hb = createHeartbeat({
       ctx: {
         get: (n) => {
@@ -201,4 +204,102 @@ test('listSessions: merges projcache titles with live title projection', async (
     else process.env.DSH_HOME = prev
     rmSync(home, { recursive: true, force: true })
   }
+})
+
+const enabledConfig = () => ({ chatroomHeartbeatEnabled: true, chatroomHeartbeatIntervalMin: 1, chatroomHeartbeatSessionId: 'target' })
+
+test('current Host API: typed timing and explicit session target, edit deletes', async () => {
+  const calls = []
+  const schedule = {
+    async create(request) { calls.push(request); return { id: 'current-1' } },
+    async edit(request) { calls.push(request); return { deleted: true } },
+  }
+  const hb = createHeartbeat({ ctx: { schedule }, getConfig: enabledConfig })
+  assert.equal((await hb.arm('r', 'done')).ok, true)
+  assert.deepEqual(calls[0], { title: HEARTBEAT_TITLE, prompt: HEARTBEAT_PROMPT_EMPTY, timing: { kind: 'after', after_seconds: 60 }, target: { kind: 'session', sessionId: 'target' } })
+  await hb.disarm()
+  assert.deepEqual(calls[1], { id: 'current-1', action: 'delete' })
+  assert.equal(hb.status(), null)
+})
+
+test('another room still running prevents an ended room from arming', async () => {
+  const schedule = mockSchedule()
+  const hb = createHeartbeat({ ctx: { schedule }, getConfig: enabledConfig })
+  await hb.onRunEvent('a', { type: 'run', running: true })
+  await hb.onRunEvent('b', { type: 'run', running: true })
+  await hb.onRunEvent('a', { type: 'run', running: false, reason: 'done' })
+  assert.equal(schedule.creates.length, 0)
+  assert.equal(hb.lastArm().skipped, 'room-running')
+  await hb.onRunEvent('b', { type: 'run', running: false, reason: 'ended' })
+  assert.equal(schedule.creates.length, 1)
+})
+
+test('room starts while create is in flight: immediately delete the resulting task', async () => {
+  const schedule = mockSchedule()
+  let finish
+  let started
+  const entered = new Promise((r) => { started = r })
+  schedule.create = async () => { started(); return new Promise((r) => { finish = r }) }
+  const hb = createHeartbeat({ ctx: { schedule }, getConfig: enabledConfig })
+  const arming = hb.arm('a', 'done')
+  await entered
+  const running = hb.onRunEvent('b', { type: 'run', running: true })
+  finish({ id: 'late-create' })
+  await Promise.all([arming, running])
+  assert.equal(hb.status(), null)
+  assert.equal(schedule.deletes[0].id, 'late-create')
+})
+
+test('delete failure retains task identity and prevents duplicate create; retry can cancel', async () => {
+  const schedule = mockSchedule()
+  const remove = schedule.delete
+  const hb = createHeartbeat({ ctx: { schedule }, getConfig: enabledConfig })
+  await hb.arm('a', 'done')
+  schedule.delete = async () => { throw new Error('offline') }
+  assert.equal((await hb.arm('a', 'done')).ok, false)
+  assert.equal(schedule.creates.length, 1)
+  assert.equal(hb.status().id, 'schedule-hb-1')
+  schedule.delete = remove
+  await hb.disarm()
+  assert.equal(hb.status(), null)
+})
+
+test('concurrent direct arms serialize and dispose prevents late rearming', async () => {
+  const schedule = mockSchedule()
+  const hb = createHeartbeat({ ctx: { schedule }, getConfig: enabledConfig })
+  await Promise.all([hb.arm('a', 'done'), hb.arm('b', 'done')])
+  assert.equal(schedule.creates.length, 2)
+  assert.equal(schedule.deletes.length, 1)
+  await hb.dispose()
+  assert.equal((await hb.arm('a', 'done')).skipped, 'disposed')
+  assert.equal(hb.status(), null)
+})
+
+test('settings sync cancels on disable and recreates when target or interval changes', async () => {
+  const schedule = mockSchedule()
+  const cfg = enabledConfig()
+  const hb = createHeartbeat({ ctx: { schedule }, getConfig: () => cfg })
+  await hb.arm('a', 'done')
+  await hb.sync()
+  assert.equal(schedule.creates.length, 1)
+  cfg.chatroomHeartbeatSessionId = 'new-target'
+  cfg.chatroomHeartbeatIntervalMin = 2
+  await hb.sync()
+  assert.equal(schedule.deletes.length, 1)
+  assert.equal(schedule.creates[1].sessionId, 'new-target')
+  assert.equal(schedule.creates[1].request.after_seconds, 120)
+  cfg.chatroomHeartbeatEnabled = false
+  await hb.sync()
+  assert.equal(hb.status(), null)
+  assert.equal(schedule.deletes.length, 2)
+})
+
+test('current Host missing-task result clears stale pending state', async () => {
+  const hb = createHeartbeat({
+    ctx: { schedule: { create: async () => ({ id: 'old' }), edit: async () => ({ code: 'schedule_not_found' }) } },
+    getConfig: enabledConfig,
+  })
+  await hb.arm('a', 'done')
+  assert.equal((await hb.disarm()).ok, true)
+  assert.equal(hb.status(), null)
 })

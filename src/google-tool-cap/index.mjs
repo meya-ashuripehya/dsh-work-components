@@ -1,23 +1,21 @@
-/**
- * Google / Vertex functionDeclarations cap (512): discovery mode instead of silent truncate.
- *
- * When googleToolCapEnabled (default true) and provider is google* and tools.length > 512:
- *   expose core (non-MCP) + find_tools + session pins + history-used tools.
- * When disabled: pass the full tool list (pre-discovery); may hit Vertex 512 again.
- * find_tools uses scene/exclusivity routing so windows MCP does not shadow desktop-control.
- *
- * Wraps llm.prepareCall + llm.stream (frozen options cannot be fixed in llm/stream waterfall).
- * Mounts find_tools via ctx.plugin + defineTool (same as notes/boards) so agent-loop can execute it.
- */
+/** 工具查找：默认对所有模型启用，仅收敛本插件及子组件注册的工具。 */
 import { createPinStore } from './pins.mjs'
 import { createSessionFindTools, SESSION_FIND_TOOLS_NAME } from './find-tools.mjs'
 import { wrapLlmForGoogleToolCap } from './wrap.mjs'
-import { VERTEX_FUNCTION_DECLARATIONS_CAP } from './expose.mjs'
+import { currentSessionPreset } from '../host-context/cwd.mjs'
 
 export { VERTEX_FUNCTION_DECLARATIONS_CAP, selectExposedTools, isGoogleToolCapProvider } from './expose.mjs'
 export { matchScenes, annotateCatalog, lexicalSceneMatch, suiteNamesForScenes, SUITE_CAP, SCENES } from './scenes.mjs'
 
-export const GOOGLE_TOOL_CAP_KEYS = ['googleToolCapEnabled']
+export const GOOGLE_TOOL_CAP_KEYS = ['googleToolCapEnabled', 'googleToolCapFinderProvider', 'googleToolCapFinderModel']
+
+export function googleToolFinderSettings(cfg = {}) {
+  const first = (...values) => values.map((value) => String(value || '').trim()).find(Boolean)
+  return {
+    provider: first(cfg.googleToolCapFinderProvider, cfg.chatroomToolFinderProvider, cfg.chatroomFinderProvider, cfg.finderProvider, 'deepseek'),
+    model: first(cfg.googleToolCapFinderModel, cfg.chatroomToolFinderModel, cfg.chatroomFinderModel, cfg.finderModel, 'deepseek-flash'),
+  }
+}
 
 export function googleToolCapSettings(cfg) {
   return {
@@ -62,11 +60,7 @@ export function createGoogleToolCapFeature(ctx, getConfig, extras = {}) {
   const markAgentLoopRequest = resolveMarkAgentLoopRequest()
 
   function finderConfig() {
-    const c = getConfig?.() || {}
-    return {
-      provider: String(c.chatroomToolFinderProvider || c.chatroomFinderProvider || c.finderProvider || 'deepseek').trim() || 'deepseek',
-      model: String(c.chatroomToolFinderModel || c.chatroomFinderModel || c.finderModel || 'deepseek-flash').trim() || 'deepseek-flash',
-    }
+    return googleToolFinderSettings(getConfig?.() || {})
   }
 
   function wrapLlm(llm) {
@@ -76,6 +70,14 @@ export function createGoogleToolCapFeature(ctx, getConfig, extras = {}) {
     wrapLlmForGoogleToolCap(llm, {
       pins,
       log,
+      isOwned: extras.isOwned,
+      getOwnedNames: extras.getOwnedNames,
+      shouldDiscover: extras.shouldDiscover,
+      withoutTools: (sessionId) => {
+        const value = getService(ctx, 'agents')?.get?.(sessionId)
+        const agent = value?.agent || value
+        return currentSessionPreset(agent?.session) === 'first50-find-tools'
+      },
       markAgentLoopRequest,
       isEnabled: () => googleToolCapSettings(getConfig()).enabled,
     })
@@ -99,6 +101,8 @@ export function createGoogleToolCapFeature(ctx, getConfig, extras = {}) {
         getFinder: finderConfig,
         getSessionId: (exec) => exec?.agent?.id || exec?.sessionId || exec?.session?.id,
         maxPerFind: 3,
+        isOwned: extras.isOwned,
+        getOwnedNames: extras.getOwnedNames,
         groupLabels: () => extras.groupLabels || [],
       })
       tools.register(findTool)
@@ -119,10 +123,10 @@ export function createGoogleToolCapFeature(ctx, getConfig, extras = {}) {
         wrapLlm(llm)
         if (registeredTool) {
           state.status = 'on'
-          state.detail = '已启用 · discovery ≤' + VERTEX_FUNCTION_DECLARATIONS_CAP
+          state.detail = '已启用 · 全模型按需查找'
         } else if (wrappedLlms.size) {
           state.status = 'on'
-          state.detail = '已启用 · wrap only ≤' + VERTEX_FUNCTION_DECLARATIONS_CAP
+          state.detail = '已启用 · 全模型过滤'
         }
       })
     } catch (e) {
@@ -167,7 +171,7 @@ export function createGoogleToolCapFeature(ctx, getConfig, extras = {}) {
       snapshot = snap
       state.status = wrappedLlms.size ? 'on' : 'pending'
       state.detail = wrappedLlms.size
-        ? ('已启用 · wrap only ≤' + VERTEX_FUNCTION_DECLARATIONS_CAP + '（无 ctx.plugin，find_tools 未注册）')
+        ? ('已启用 · 全模型过滤' + '（无 ctx.plugin，find_tools 未注册）')
         : '等待 ctx.llm / ctx.plugin'
       return
     }
@@ -201,10 +205,10 @@ export function createGoogleToolCapFeature(ctx, getConfig, extras = {}) {
     snapshot = snap
     if (registeredTool) {
       state.status = 'on'
-      state.detail = '已启用 · discovery ≤' + VERTEX_FUNCTION_DECLARATIONS_CAP
+      state.detail = '已启用 · 全模型按需查找'
     } else if (wrappedLlms.size) {
       state.status = 'on'
-      state.detail = '已启用 · wrap only ≤' + VERTEX_FUNCTION_DECLARATIONS_CAP
+      state.detail = '已启用 · 全模型过滤'
     } else {
       state.status = 'pending'
       state.detail = '等待 ctx.llm / tools'

@@ -38,7 +38,8 @@
  *     中转站牌局按座位开局（二十一点除外），暗牌不进群、不进别人的上下文；Telegram 手牌经接收机器人私聊发送。
  *     预览在 /dsh-workbench/cards/play，房间会话另有停靠窗「牌桌」页。对手暗牌在公开前不会出现在工具结果或图片里。
  *     图片字节直接 saveImage，不读环境变量、不落地图文件。
- *     GPT Image 2 生图（默认关闭）：设置页保存 API Key 后注册 image_generate / image_edit（OpenAI 兼容 Images API），
+     *     「多模态 › 视频理解」（默认开启）：除视频外，会话工具 describe_image（本机图片绝对路径 → Gemini → 文字）；聊天室图片描述在识图成员失败后也会走同一 Gemini 路由（密钥与转写相同）。
+     *     GPT Image 2 生图（默认关闭）：设置页保存 API Key 后注册 image_generate / image_edit（OpenAI 兼容 Images API），
  *     图片写入数据目录 images/<日期>/；「测试连接」只请求 GET {base}/models。两个工具不在 Telegram OPEN_TOOLS，仅授权用户可用。
  *     余额查询（通用，默认关闭）：各服务商在卡片中单独保存密钥（不复用 DSH 聊天服务商的密钥），只请求官方查询接口，
  *     结果缓存约 60 秒，可定时自动刷新；接口在 /dsh-workbench/api/balance/*。可选 balance_query 工具不在 Telegram OPEN_TOOLS，仅授权用户可用。
@@ -69,12 +70,14 @@ import { createGptImageFeature, handleGptImageApi } from './gpt-image/index.mjs'
 import { createVideoFeature, handleVideoApi, migrateVideoKeys, createYtdlpInstaller, ytdlpCandidates, resolveVideoKey } from './video/index.mjs'
 import { createYtdlp } from './chatroom/ytdlp.mjs'
 import { createBrowserVideo } from './video/browser-video.mjs'
+import { createDouyin } from './video/douyin.mjs'
 import { balanceSchemaShape, createBalanceFeature, handleBalanceApi } from './balance/index.mjs'
 import { handleCalendarApi } from './calendar/api.mjs'
 import { createCalendarFeature } from './calendar/index.mjs'
 import { handleNotesApi } from './notes/api.mjs'
 import { createNotesFeature } from './notes/index.mjs'
 import { createPreCompactionHistoryFeature, createCompanionCompactionFeature, companionStatusBadge } from './session-history/index.mjs'
+import { trackPluginTools } from './google-tool-cap/ownership.mjs'
 import { createGoogleToolCapFeature, GOOGLE_TOOL_CAP_KEYS } from './google-tool-cap/index.mjs'
 import { labelsFromRegistration } from './google-tool-cap/groups.mjs'
 import { createGoogleSchemaGuard } from './google-schema/wrap.mjs'
@@ -366,15 +369,21 @@ export const SettingsSchema = z.object({
   videoDownloadMaxMb: z.natural().min(25).max(8192).default(4096).description('原始视频下载上限（MB），25–8192，默认 4096。上传分段仍遵守各入口上限：会话 200 MB、哔哩哔哩与聊天室 25 MB、服务账号未配置存储桶时 20 MB。普通附件上限仍是 25 MB。'),
   videoYoutube: z.boolean().default(true).description('处理 YouTube 公开链接（直接交给 Gemini，不下载、不分段）。默认开启。'),
   videoTiktok: z.boolean().default(true).description('通过 Chrome 浏览器加载 TikTok 视频、提取媒体地址并流式下载，不使用 yt-dlp；下载沿用插件代理。自动分段开启时原始文件默认不超过 4096 MB，上传分段仍不超过会话 200 MB 或聊天室 25 MB。默认开启。'),
-  videoDouyin: z.boolean().default(true).description('通过 Chrome 浏览器加载抖音视频、提取媒体地址并直连下载，不使用 yt-dlp。自动分段开启时原始文件默认不超过 4096 MB，上传分段仍不超过会话 200 MB 或聊天室 25 MB。验证需在浏览器完成后重试。默认开启。'),
-  videoBilibili: z.boolean().default(true).description('处理哔哩哔哩链接：需 yt-dlp（查找顺序：设置中的路径 → PATH → 设置页「下载 yt-dlp」下载的副本）。自动分段开启时先下载（默认不超过 4096 MB）再切成不超过 25 MB 的片段；关闭自动分段时单个不超过 25 MB。默认开启。'),
+  videoDouyin: z.boolean().default(true).description('通过 Chrome 浏览器加载抖音视频、提取媒体地址后下载，不使用 yt-dlp。下载是否走代理由「抖音下载使用代理」决定，默认直连。自动分段开启时原始文件默认不超过 4096 MB，上传分段仍不超过会话 200 MB 或聊天室 25 MB。验证需在浏览器完成后重试。默认开启。'),
+  douyinCacheDir: z.string().default('').description('抖音图文/视频的缓存目录。留空则使用插件数据目录下的 douyin 文件夹。'),
+  douyinCacheMaxMB: z.number().min(100).default(2000).description('抖音缓存占用上限（MB）。超出后按最久未使用顺序删除整个作品文件夹。'),
+  videoDouyinProxy: z.boolean().default(false).description('抖音视频文件下载是否使用代理。关闭（默认）时强制直连，不使用插件下载代理，也不使用环境变量中的 HTTP 代理。开启后使用插件「下载代理」；该项留空时使用 HTTPS_PROXY / HTTP_PROXY。浏览器打开作品页不受此开关影响。'),
+  videoBilibili: z.boolean().default(true).description('处理哔哩哔哩链接：需 yt-dlp（查找顺序：设置中的路径 → PATH → 设置页「下载 yt-dlp」下载的副本）。下载是否走代理由「哔哩哔哩下载使用代理」决定，默认直连。自动分段开启时先下载（默认不超过 4096 MB）再切成不超过 25 MB 的片段；关闭自动分段时单个不超过 25 MB。默认开启。'),
+  videoBilibiliProxy: z.boolean().default(false).description('哔哩哔哩视频下载是否使用代理。关闭（默认）时 yt-dlp 与 Chrome 备用下载都强制直连，不使用插件下载代理，也不使用环境变量中的 HTTP 代理。开启后使用插件「下载代理」；该项留空时使用 HTTPS_PROXY / HTTP_PROXY。'),
     videoYtdlpPath: z.string().default('').description('可选：yt-dlp 程序的完整路径。留空时先找 PATH，再用设置页下载到数据目录 bin/ 的副本。'),
   calendarEnabled: z.boolean().default(true).description('启用日历工具（公历、农历、节气、法定节假日、日程、天气预报）。默认开启。关闭后卸下工具，已保存的日程仍保留。'),
   notesEnabled: z.boolean().default(false).description('启用笔记工具：智能体把总结出的要点与知识库中没有的新知识按「类型 › 类别 › 笔记」三级整理，并在后续任务中检索复用。默认关闭。关闭后卸下工具，已保存的笔记仍保留。'),
   preCompactionHistoryEnabled: z.boolean().default(true).description('启用官方压缩前历史工具 search_pre_compaction：压缩后模型可见面只剩摘要，但会话日志仍保留被遮蔽的原始回合；本工具只读检索当前会话中被 compact-checkpoint 遮蔽的原文。默认开启。关闭后卸下工具。'),
   companionCompactionEnabled: z.boolean().default(true).description('启用陪伴向压缩指令：官方压缩（purpose=compaction）时，用陪伴检查点结构覆盖 @deepseek-ai/dsh-compaction-basic 的编码助手指令。默认开启。关闭后恢复官方指令。'),
   companionCompactionInstruction: z.string().default('').description('可选：自定义陪伴压缩指令（多行）。留空则使用内置中文陪伴检查点结构。'),
-  googleToolCapEnabled: z.boolean().default(true).description('启用 Google/Vertex 工具查找（discovery）。开启（默认）：工具超过 512 时只暴露核心非 MCP + find_tools + 会话钉选，避免 Vertex functionDeclarations 上限 INVALID_ARGUMENT。关闭：恢复预 discovery 行为，原样传入全部可用工具；工具很多时可能再次触发 Vertex 512 上限（400）。'),
+  googleToolCapEnabled: z.boolean().default(true).description('启用工具查找。默认对所有模型生效：本插件提供的工具通过 find_tools 按需加载，保留本会话钉选及历史已使用的工具；宿主和其它插件的工具保持可见。关闭后完整提供本插件工具。'),
+  googleToolCapFinderProvider: z.string().default('').description('工具查找选择器使用的 DSH 服务商编号。留空兼容沿用聊天室工具选择器配置，未配置时使用 deepseek。'),
+  googleToolCapFinderModel: z.string().default('').description('工具查找选择器使用的模型编号。留空兼容沿用聊天室工具选择器配置，未配置时使用 deepseek-flash。'),
   stickersEnabled: z.boolean().default(true).description('启用表情包工具：sticker_search / sticker_save / sticker_send。本地维护标签化图片库，发送时按普通图片出站。默认开启。关闭后卸下工具，已保存的表情包仍保留。'),
   stickersDefaultPackId: z.string().default('').description('导入/保存未指定包时使用的默认表情包 id；留空则使用名为「默认」的包。'),
   immersiveEnabled: z.boolean().default(false).description('沉浸工具（默认关闭）：让纯对话预设的角色在不跳戏的前提下用上全部工具。前台角色在模型请求里只看到一把「门」（errand），不再看到工具清单；办事交给隐藏的后台助手会话（拿真正的工具，含你装的任何 MCP），结果当作一段普通的话还回去，由角色用自己的口吻转述。陌生人触发时只用后台助手的「访客」档，只放行 owner-gate 开放集合里的无副作用工具；改本机的事仍只给所有者。预设锁在会话上，本功能不改会话预设，是在请求层收敛工具。'),
@@ -657,6 +666,7 @@ function sendAsset(res, reqPath) {
 }
 
 export function apply(ctx, config) {
+  const toolOwnership = trackPluginTools(ctx)
   // ── 旧版本写在包目录里的状态 → 数据目录（每项只做一次；不记录任何值）──
   try {
     const did = migrateLegacyState((m) => ctx.logger?.warn?.(`dsh-workbench: ${m}`))
@@ -695,7 +705,10 @@ export function apply(ctx, config) {
   const preCompactionHistory = createPreCompactionHistoryFeature(ctx, () => current)
   const companionCompaction = createCompanionCompactionFeature(ctx, () => current)
   const groupLabels = labelsFromRegistration(COMPONENTS)
-  const googleToolCap = createGoogleToolCapFeature(ctx, () => current, { groupLabels })
+  const googleToolCap = createGoogleToolCapFeature(ctx, () => current, {
+    groupLabels, isOwned: toolOwnership.isOwned, getOwnedNames: toolOwnership.names,
+    shouldDiscover: (sessionId) => !immersive.managesToolDiscovery(sessionId),
+  })
   const googleSchemas = createGoogleSchemaGuard(ctx)
   const stickers = createStickersFeature(ctx, () => current)
   const immersive = createImmersiveFeature(ctx, () => current, { dir: join(dataDir(), 'immersive'), pins: googleToolCap.pins })
@@ -708,7 +721,7 @@ export function apply(ctx, config) {
   const gatewayTrust = createGatewayTrust(ctx, () => current)
   // yt-dlp：聊天室与视频理解共用一份（设置中的路径 → PATH → 设置页下载的副本），下载 / 更新后清除检测缓存。
   const ytdlpInstaller = createYtdlpInstaller({ proxy: () => current.proxy, onInstalled: () => sharedYtdlp.reset() })
-  const sharedYtdlp = createYtdlp({ candidates: () => ytdlpCandidates(current, { downloaded: ytdlpInstaller.binPath() }) })
+  const sharedYtdlp = createYtdlp({ candidates: () => ytdlpCandidates(current, { downloaded: ytdlpInstaller.binPath() }), getConfig: () => current })
   async function refreshMcRoomSeats() {
     const id = String(current[MC_ROOM_KEY] || '').trim()
     if (!id || typeof chatroom?.memberSeatIdsOf !== 'function') {
@@ -717,9 +730,11 @@ export function apply(ctx, config) {
     }
     try { setBoundRoomSeatIds(await chatroom.memberSeatIdsOf(id)) } catch { setBoundRoomSeatIds(undefined) }
   }
-  const browserVideo = createBrowserVideo({ getTools: () => ctx.tools, getConfig: () => current })
+  const douyin = createDouyin({ getTools: () => ctx.tools, getConfig: () => current })
+  const browserVideo = createBrowserVideo({ getTools: () => ctx.tools, getConfig: () => current, douyin })
   const chatroom = createChatroomFeature(ctx, () => current, {
     browserVideo,
+    douyin,
     ytdlp: sharedYtdlp,
     saveSeats: (seats) => applyPatch({ [CHATROOM_SEATS_KEY]: seats }),
     savePatch: (patch) => applyPatch(patch),
@@ -730,7 +745,7 @@ export function apply(ctx, config) {
   })
   // 「多模态 › 视频理解」：聊天室直接读本组件的设置；会话工具用本组件的密钥 videoGeminiKey，代理沿用聊天室的 Gemini 路由
   const videoGemini = { resolveKey: async () => resolveVideoKey(current), fetch: () => chatroom.gemini?.fetch?.() }
-  const video = createVideoFeature(ctx, () => current, { getGemini: () => videoGemini, browserVideo, ytdlp: sharedYtdlp, installer: ytdlpInstaller })
+  const video = createVideoFeature(ctx, () => current, { getGemini: () => videoGemini, browserVideo, douyin, ytdlp: sharedYtdlp, installer: ytdlpInstaller })
   // Minecraft「绑定聊天室」：保存 Minecraft 卡片或启用 Minecraft 时对齐绑定房间与席位池（见 components/gamebot/room-bind.mjs）。
   const mcRoom = createMinecraftRoomBinding({
     getConfig: () => current,
@@ -852,6 +867,7 @@ export function apply(ctx, config) {
   }, 'dsh-workbench: google schema sanitize')
   // 主动发送：按会话预设挂工具，白名单在调用时读取。不放进通道重启键，改白名单不必重连。
   proactiveSend = createProactiveSendFeature(ctx, () => current, {
+    ownTool: toolOwnership.own,
     sendTelegram: (payload) => telegram.sendProactive(payload),
     sendQq: (payload) => qq.sendProactive(payload),
   })
@@ -1154,7 +1170,7 @@ export function apply(ctx, config) {
             if (handled !== false) return
           }
           if (sub.startsWith('/video/')) {
-            const handled = await handleVideoApi(req, res, sub, { sendJson, readBody, getConfig: () => current, feature: video, applyPatch, dataRoot: dataDir() })
+            const handled = await handleVideoApi(req, res, sub, { sendJson, readBody, getConfig: () => current, feature: video, applyPatch, dataRoot: dataDir(), getTools: () => ctx.tools })
             if (handled !== false) return
           }
           if (sub.startsWith('/gpt-image/')) {
@@ -1242,7 +1258,7 @@ export function apply(ctx, config) {
               res.end('cross-site request refused')
               return
             }
-            return streamFilePreview(req, res, filePreview[1])
+            return streamFilePreview(req, res, filePreview[1], { download: url.searchParams.get('download') === '1' })
           }
           if (sub.startsWith('/trust/')) {
             const handled = await gatewayTrust.handleApi(req, res, sub, { sendJson, readBody })

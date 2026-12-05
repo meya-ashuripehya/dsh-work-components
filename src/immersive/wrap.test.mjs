@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { detachImmersiveWrap, isImmersiveWrapped, rewriteOptions, wrapLlmForImmersive } from './wrap.mjs'
+import { detachImmersiveWrap, isImmersiveWrapped, narrowToolHistory, rewriteOptions, wrapLlmForImmersive } from './wrap.mjs'
 import { DOOR_NAME, FIND_TOOLS_NAME } from './policy.mjs'
 
 const t = (name) => ({ name, description: name, parameters: { type: 'object', properties: {} } })
@@ -55,6 +55,65 @@ describe('immersive wrap · rewriteOptions', () => {
     })
     assert.equal(out, options)
     assert.deepEqual(names(options.tools), [FIND_TOOLS_NAME, 'pwsh', 'sticker_send'])
+  })
+
+  it('所有者前台：toolHistory 收成 find_tools 和钉选，全量追加不再发出', () => {
+    const history = {
+      tools: catalog(),
+      updates: [{ messageId: 'd1', additions: [t('mcp__blender__x'), t('pwsh')] }],
+    }
+    const options = { sessionId: 'persona', tools: catalog(), toolHistory: history }
+    const out = rewriteOptions(options, {
+      roleOf,
+      keep: () => [],
+      directOf: () => true,
+      pinsOf: () => ['pwsh'],
+    })
+    assert.equal(out, options)
+    assert.deepEqual(names(out.tools), [FIND_TOOLS_NAME, 'pwsh'])
+    assert.deepEqual(names(out.toolHistory.tools), [FIND_TOOLS_NAME, 'pwsh'])
+    assert.deepEqual(out.toolHistory.updates, [])
+    assert.equal(history.updates.length, 1)
+    assert.equal(history.tools.length, 6)
+  })
+
+  it('延迟加载的钉选在历史声明里变成立刻可用，原工具对象不动', () => {
+    const deferred = { ...t('pwsh'), deferLoading: true }
+    const options = {
+      sessionId: 'persona',
+      tools: [t(FIND_TOOLS_NAME), deferred, t('fs_read')],
+      toolHistory: { tools: [t('fs_read'), deferred, t('mcp__figma__x')], updates: [{ messageId: 'd1', additions: [t('mcp__figma__x')] }] },
+    }
+    const out = rewriteOptions(options, {
+      roleOf, keep: () => [], directOf: () => true, pinsOf: () => ['pwsh'],
+    })
+    const pwsh = out.toolHistory.tools.find((x) => x.name === 'pwsh')
+    assert.equal(pwsh.deferLoading, undefined)
+    assert.equal(deferred.deferLoading, true)
+    assert.deepEqual(names(out.toolHistory.tools), [FIND_TOOLS_NAME, 'pwsh'])
+  })
+
+  it('冻结请求里的 toolHistory 收成拷贝，原历史不动', () => {
+    const history = Object.freeze({
+      tools: Object.freeze(catalog()),
+      updates: Object.freeze([{ messageId: 'd1', additions: Object.freeze([t('fs_read')]) }]),
+    })
+    const options = Object.freeze({ sessionId: 'persona', tools: Object.freeze(catalog()), toolHistory: history })
+    const out = rewriteOptions(options, { roleOf, keep: () => [], directOf: () => true, pinsOf: () => [] })
+    assert.notEqual(out, options)
+    assert.deepEqual(names(out.toolHistory.tools), [FIND_TOOLS_NAME])
+    assert.deepEqual(out.toolHistory.updates, [])
+    assert.equal(history.tools.length, 6)
+  })
+
+  it('工具和历史都没变时不换 toolHistory', () => {
+    const tools = [t('fs_read'), t('pwsh')]
+    const history = { tools, updates: [] }
+    const options = { sessionId: 'desktop-1', tools, toolHistory: history }
+    const out = rewriteOptions(options, { roleOf })
+    assert.equal(out, options)
+    assert.equal(out.toolHistory, history)
+    assert.equal(narrowToolHistory(undefined, tools), undefined)
   })
 
   it('改写诊断回调的异常不影响请求', () => {

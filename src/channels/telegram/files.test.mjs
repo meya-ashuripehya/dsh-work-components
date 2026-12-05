@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
 import { join } from 'node:path'
 import {
   TELEGRAM_FILE_MAX_BYTES,
@@ -13,6 +15,7 @@ import {
   openFilePreview,
   readStoredFile,
   registerFilePreview,
+  streamFilePreview,
 } from './files.mjs'
 
 test('loadLocalFile reads a local file and rejects a URL', () => {
@@ -166,6 +169,47 @@ test('readStoredFile falls back to fileHostPath', async () => {
     }, { attachmentId: 'x', name: 'a.bin', bytes: 2 })
     assert.deepEqual([...data], [9, 8])
   } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+
+test('media download returns original bytes and attachment disposition; previews and Range remain inline', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'media-download-'))
+  const previous = process.env.DSH_WORKBENCH_DATA_DIR
+  process.env.DSH_WORKBENCH_DATA_DIR = dir
+  let server
+  try {
+    const data = Buffer.from('original-file-bytes')
+    const path = join(dir, '测试 文件.mp4')
+    writeFileSync(path, data)
+    const id = registerFilePreview({ path, name: '测试 文件.mp4', mimeType: 'video/mp4', bytes: data.length })
+    server = createServer((req, res) => {
+      const url = new URL(req.url, 'http://localhost')
+      streamFilePreview(req, res, url.pathname.slice(1), { download: url.searchParams.get('download') === '1' })
+    })
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const base = `http://127.0.0.1:${server.address().port}/${id}`
+    const downloaded = await fetch(base + '?download=1')
+    assert.equal(downloaded.status, 200)
+    assert.match(downloaded.headers.get('content-disposition'), /^attachment;/)
+    assert.ok(downloaded.headers.get('content-disposition').includes(encodeURIComponent('测试 文件.mp4')))
+    assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), data)
+    const head = await fetch(base + '?download=1', { method: 'HEAD' })
+    assert.equal(head.headers.get('content-length'), String(data.length))
+    assert.match(head.headers.get('content-disposition'), /^attachment;/)
+    const ranged = await fetch(base, { headers: { Range: 'bytes=1-4' } })
+    assert.equal(ranged.status, 206)
+    assert.match(ranged.headers.get('content-disposition'), /^inline;/)
+    assert.deepEqual(Buffer.from(await ranged.arrayBuffer()), data.subarray(1, 5))
+    const missing = await fetch(base.replace(id, '0'.repeat(32)) + '?download=1')
+    assert.equal(missing.status, 404)
+    await missing.text()
+  } finally {
+    if (server) await new Promise((resolve) => server.close(resolve))
+    if (previous === undefined) delete process.env.DSH_WORKBENCH_DATA_DIR
+    else process.env.DSH_WORKBENCH_DATA_DIR = previous
     rmSync(dir, { recursive: true, force: true })
   }
 })

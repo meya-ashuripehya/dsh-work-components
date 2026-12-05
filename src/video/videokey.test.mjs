@@ -8,6 +8,7 @@ import { resolveVideoKey, videoKeyStatus, maskTail, VIDEO_KEY_MISSING } from './
 import { handleVideoApi, ytdlpCandidates } from './index.mjs'
 import { createYtdlpInstaller, parseSums, ytdlpAsset, ytdlpBinPath, readYtdlpInstalled, YTDLP_LATEST_API } from './ytdlp-install.mjs'
 import { createYtdlp } from '../chatroom/ytdlp.mjs'
+import { videoDownloadProxy } from './download-proxy.mjs'
 import { createChatroomFeature } from '../chatroom/index.mjs'
 
 const KEY = 'AIzaVideoOwnKeyForTests000000000000wxyz'
@@ -69,6 +70,42 @@ test('yt-dlp lookup order: setting path > PATH > downloaded copy; falls through;
   const dir = mkdtempSync(join(tmpdir(), 'dsh-yt-'))
   try { await y2.download('https://www.bilibili.com/video/BV1', dir, { maxBytes: 1 << 20 }) } finally { rmSync(dir, { recursive: true, force: true }) }
   assert.deepEqual(dl, ['X:\\bin\\yt-dlp.exe', 'X:\\bin\\yt-dlp.exe'])
+})
+
+test('bilibili and douyin proxy switches: off forces direct, on uses the plugin proxy then the environment', async () => {
+  assert.equal(videoDownloadProxy({ videoDouyinProxy: false, proxy: 'http://127.0.0.1:7890' }, 'douyin', { HTTPS_PROXY: 'http://127.0.0.1:9' }), '')
+  assert.equal(videoDownloadProxy({ videoBilibiliProxy: true, proxy: 'http://127.0.0.1:7890' }, 'bilibili', {}), 'http://127.0.0.1:7890')
+  assert.equal(videoDownloadProxy({ videoBilibiliProxy: true, proxy: '' }, 'bilibili', { HTTPS_PROXY: 'http://127.0.0.1:9' }), 'http://127.0.0.1:9')
+  assert.equal(videoDownloadProxy({ videoBilibiliProxy: true, proxy: '--not-a-proxy' }, 'bilibili', {}), '')
+  const seen = []
+  const runImpl = async (_bin, args, opts) => {
+    seen.push({ args, proxy: opts?.env?.HTTPS_PROXY })
+    return args[0] === '--version' ? { err: null, stdout: '2026.08.19\n', stderr: '' } : { err: new Error('x'), stdout: '', stderr: 'ERROR: nope' }
+  }
+  const saved = process.env.HTTPS_PROXY
+  process.env.HTTPS_PROXY = 'http://127.0.0.1:9'
+  const dir = mkdtempSync(join(tmpdir(), 'dsh-yt-proxy-'))
+  try {
+    const off = createYtdlp({ runImpl, getConfig: () => ({ videoBilibiliProxy: false, proxy: 'http://127.0.0.1:7890' }) })
+    await off.download('https://www.bilibili.com/video/BV1', dir, { maxBytes: 1024 })
+    const offArgs = seen.find((s) => s.args.includes('--proxy'))
+    assert.equal(offArgs.args[offArgs.args.indexOf('--proxy') + 1], '')
+    assert.equal(offArgs.proxy, undefined)
+    seen.length = 0
+    const on = createYtdlp({ runImpl, getConfig: () => ({ videoBilibiliProxy: true, proxy: 'http://127.0.0.1:7890' }) })
+    await on.probe('https://www.bilibili.com/video/BV1')
+    const onArgs = seen.find((s) => s.args.includes('--proxy'))
+    assert.equal(onArgs.args[onArgs.args.indexOf('--proxy') + 1], 'http://127.0.0.1:7890')
+    assert.equal(onArgs.proxy, 'http://127.0.0.1:7890')
+    seen.length = 0
+    const untouched = createYtdlp({ runImpl })
+    await untouched.download('https://www.bilibili.com/video/BV1', dir, { maxBytes: 1024 })
+    assert.equal(seen.some((s) => s.args.includes('--proxy')), false)
+  } finally {
+    if (saved == null) delete process.env.HTTPS_PROXY
+    else process.env.HTTPS_PROXY = saved
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('yt-dlp assets and SHA2-256SUMS parsing', () => {

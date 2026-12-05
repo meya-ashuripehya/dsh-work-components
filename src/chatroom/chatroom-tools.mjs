@@ -348,7 +348,7 @@ export function createChatroomTools({ roomDir, getTools, getLlm, getSettings, pr
       if (!st.ready) return { isError: true, modelText: `find_tools 不可用：${st.problem}`, room: { tool: FIND_TOOLS_NAME, text: `find_tools 不可用：${st.problem}`, data: { ok: false, query } } }
       const current = await roomToolNames(roomId, cat)
       // Scene / exclusivity: stop overlapping generalists (windows) from shadowing specialists (desktop)
-      const scenes = matchScenes(query, { current })
+      const scenes = matchScenes(query)
       const { catalog: catForSelect, hints: sceneHints } = annotateCatalog(cat, scenes)
       let sel
       try { sel = await selectTools({ llm: getLlm(), provider: st.provider, model: st.model, query, catalog: catForSelect, current, max: Math.max(1, Math.min(3, s.maxPerFind)), hints: sceneHints, signal }) } catch (e) {

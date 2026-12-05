@@ -137,13 +137,13 @@ export function openFilePreview(id) {
   }
 }
 
-function contentDisposition(name) {
+function contentDisposition(name, download = false) {
   const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '')
-  return 'inline; filename="' + ascii + "\"; filename*=UTF-8''" + encodeURIComponent(name)
+  return (download ? 'attachment' : 'inline') + '; filename="' + ascii + "\"; filename*=UTF-8''" + encodeURIComponent(name)
 }
 
 /** 把已登记的文件按原类型流给 DSH 窗口。支持音视频拖动所需的 Range。 */
-export function streamFilePreview(req, res, id) {
+export function streamFilePreview(req, res, id, { download = false } = {}) {
   const row = openFilePreview(id)
   if (!row) {
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' })
@@ -155,7 +155,7 @@ export function streamFilePreview(req, res, id) {
     'content-type': row.mimeType,
     'accept-ranges': 'bytes',
     'cache-control': 'private, max-age=3600',
-    'content-disposition': contentDisposition(row.name),
+    'content-disposition': contentDisposition(row.name, download),
     'x-content-type-options': 'nosniff',
   }
   if (req.method === 'HEAD') {

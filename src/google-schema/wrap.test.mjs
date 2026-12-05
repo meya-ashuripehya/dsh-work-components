@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { toGeminiTools } from '../chatroom/gemini-seat.mjs'
 import { callSeat } from '../chatroom/providers.mjs'
+import { resetCwdOptOutSessions } from '../host-context/cwd.mjs'
 import {
   applyGoogleToolSanitize,
   createGoogleSchemaGuard,
@@ -13,6 +14,26 @@ import {
 } from './wrap.mjs'
 
 const position = { type: 'array', items: [{ type: 'number' }, { type: 'number', description: 'y' }], additionalItems: false }
+
+test('guard filters cwd restored at admission and historical snapshots before sending', () => {
+  resetCwdOptOutSessions()
+  const cwd = { name: 'working-directory:current', text: 'Current working directory: test' }
+  const systemPrompt = { refreshContext: (assembly) => ({ ...assembly, contexts: [cwd] }) }
+  const original = systemPrompt.refreshContext
+  let sent
+  const llm = { stream: (options) => { sent = options } }
+  const guard = createGoogleSchemaGuard({ get: (name) => ({ systemPrompt, llm })[name] })
+  guard.sync()
+  const context = { agent: { session: { id: 'first50-guard', header: { agentPreset: 'first50-find-tools' } } } }
+  assert.deepEqual(systemPrompt.refreshContext({ contexts: [] }, context).contexts, [])
+  const user = { role: 'user', content: [{ type: 'text', text: 'hi' }] }
+  llm.stream(Object.freeze({ sessionId: 'first50-guard', messages: [
+    { role: 'user', source: { kind: 'runtime-context', sections: [cwd] }, content: [{ type: 'text', text: cwd.text }] }, user,
+  ] }))
+  assert.deepEqual(sent.messages, [user])
+  guard.dispose()
+  assert.equal(systemPrompt.refreshContext, original)
+})
 const blocks = {
   type: 'object',
   properties: {
@@ -58,7 +79,7 @@ test('toGeminiTools folds blocks.position tuple items from parameters, inputSche
   assert.equal(toGeminiTools(null), undefined)
 })
 
-test('sanitizeGoogleRequest copies google requests only', () => {
+test('sanitizeGoogleRequest folds tuple items for every provider', () => {
   const tool = placeTool()
   const google = { provider: 'vertex-ai', model: 'm', tools: [tool], system: 's' }
   const out = sanitizeGoogleRequest(google)
@@ -66,13 +87,39 @@ test('sanitizeGoogleRequest copies google requests only', () => {
   assert.equal(out.system, 's')
   noTuple(out.tools)
   assert.equal(Array.isArray(tool.parameters.properties.blocks.items.properties.position.items), true)
-  const plain = { provider: 'openai', model: 'm', tools: [tool] }
-  assert.equal(sanitizeGoogleRequest(plain), plain)
+  const plain = { provider: 'deepseek-official', model: 'm', tools: [tool] }
+  const ds = sanitizeGoogleRequest(plain)
+  assert.notEqual(ds, plain)
+  noTuple(ds.tools)
+  assert.equal(Array.isArray(tool.parameters.properties.blocks.items.properties.position.items), true)
   const noTools = { provider: 'google', model: 'm' }
   assert.equal(sanitizeGoogleRequest(noTools), noTools)
 })
 
-test('callSeat sanitizes Google and Vertex tool schemas and leaves other providers untouched', async () => {
+test('sanitizeGoogleRequest folds DeepSeek toolHistory, which is what the adapter sends', () => {
+  const size = { type: 'array', minItems: 3, maxItems: 3, items: [{ type: 'number' }, { type: 'number' }, { type: 'number' }], description: 'Structure dimensions [width, height, depth]' }
+  const tool = { name: 'mcp__deepslate__render_blocks', description: 'render', parameters: { type: 'object', properties: { size }, required: ['size'], additionalProperties: false } }
+  const history = { tools: [tool], updates: [{ messageId: 'm1', additions: [tool] }] }
+  const frozen = Object.freeze({
+    provider: 'deepseek-account',
+    model: 'deepseek-flash',
+    tools: Object.freeze([tool]),
+    toolHistory: history,
+    sessionId: 's',
+  })
+  const out = sanitizeGoogleRequest(frozen)
+  assert.notEqual(out, frozen)
+  assert.equal(out.sessionId, 's')
+  noTuple(out.tools)
+  noTuple(out.toolHistory)
+  assert.deepEqual(out.toolHistory.tools[0].parameters.properties.size.items, { type: 'number' })
+  assert.deepEqual(out.toolHistory.updates[0].additions[0].parameters.properties.size.items, { type: 'number' })
+  assert.equal(out.toolHistory.updates[0].messageId, 'm1')
+  assert.equal(Array.isArray(tool.parameters.properties.size.items), true)
+  assert.equal(Array.isArray(frozen.tools[0].parameters.properties.size.items), true)
+})
+
+test('callSeat sanitizes tuple items for Google, Vertex, and DeepSeek', async () => {
   const seen = []
   const llm = {
     stream(req) {
@@ -96,9 +143,36 @@ test('callSeat sanitizes Google and Vertex tool schemas and leaves other provide
   assert.equal(Array.isArray(vertexTools[0].parametersJsonSchema.items), true)
 
   const kept = [placeTool()]
-  await callSeat({ seat: { name: 'DS', provider: 'deepseek', model: 'm' }, prompt, llm, tools: kept })
-  assert.equal(seen[2].tools, kept)
-  assert.equal(Array.isArray(seen[2].tools[0].parameters.properties.blocks.items.properties.position.items), true)
+  await callSeat({ seat: { name: 'DS', provider: 'deepseek-official', model: 'm' }, prompt, llm, tools: kept })
+  assert.notEqual(seen[2].tools, kept)
+  noTuple(seen[2].tools)
+  assert.deepEqual(seen[2].tools[0].parameters.properties.blocks.items.properties.position.items, { type: 'number' })
+  assert.equal(Array.isArray(kept[0].parameters.properties.blocks.items.properties.position.items), true)
+})
+
+test('streamWithRegistration folds a frozen DeepSeek toolHistory before the adapter', () => {
+  const seen = []
+  const llm = {
+    stream(options) { return this.streamWithRegistration(options) },
+    streamWithRegistration(options) { seen.push(options); return 'reg' },
+  }
+  assert.equal(wrapLlmForGoogleSchemas(llm), true)
+  const size = { type: 'array', minItems: 3, maxItems: 3, items: [{ type: 'number' }, { type: 'number' }, { type: 'number' }] }
+  const tool = { name: 'mcp__deepslate__render_blocks', description: 'render', parameters: { type: 'object', properties: { size } } }
+  const frozen = Object.freeze({
+    provider: 'deepseek-account',
+    model: 'deepseek-flash',
+    tools: [tool],
+    toolHistory: { tools: [tool], updates: [{ messageId: 'm1', additions: [tool] }] },
+  })
+  assert.equal(llm.streamWithRegistration(frozen, { registration: true }), 'reg')
+  assert.notEqual(seen[0], frozen)
+  noTuple(seen[0].toolHistory)
+  assert.deepEqual(seen[0].toolHistory.tools[0].parameters.properties.size, { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 })
+  assert.equal(Array.isArray(tool.parameters.properties.size.items), true)
+  unwrapLlmForGoogleSchemas(llm)
+  llm.streamWithRegistration(frozen)
+  assert.equal(seen[1], frozen)
 })
 
 test('wrapLlmForGoogleSchemas rewrites stream and prepareCall, then unwraps', async () => {
@@ -119,9 +193,11 @@ test('wrapLlmForGoogleSchemas rewrites stream and prepareCall, then unwraps', as
   assert.equal(llm.stream({ provider: 'google', model: 'g', tools: [tool] }), 's')
   noTuple(seen[0][1].tools)
   assert.equal(Array.isArray(tool.parameters.properties.blocks.items.properties.position.items), true)
-  const openai = { provider: 'openai', model: 'o', tools: [tool] }
+  const openai = { provider: 'deepseek-account', model: 'o', tools: [tool] }
   assert.equal(llm.stream(openai), 's')
-  assert.equal(seen[1][1], openai)
+  assert.notEqual(seen[1][1], openai)
+  noTuple(seen[1][1].tools)
+  assert.equal(Array.isArray(tool.parameters.properties.blocks.items.properties.position.items), true)
 
   const prepared = await llm.prepareCall({ provider: 'vertex-ai', model: 'v', tools: [tool] })
   noTuple(seen[2][1].tools)
@@ -173,16 +249,23 @@ test('llm/stream listener sanitizes writable google options and still continues 
   noTuple(options.tools)
   assert.equal(Array.isArray(tool.parameters.properties.blocks.items.properties.position.items), true)
 
-  const other = { provider: 'xai', model: 'm', tools }
+  const other = { provider: 'deepseek-official', model: 'm', tools }
   assert.equal(listener(other, () => 1), 1)
-  assert.equal(other.tools, tools)
+  assert.notEqual(other.tools, tools)
+  noTuple(other.tools)
+  assert.equal(Array.isArray(tool.parameters.properties.blocks.items.properties.position.items), true)
 
   const frozen = Object.freeze({ provider: 'google', model: 'm', tools: [placeTool()] })
   let called = 0
   assert.equal(listener(frozen, () => { called++; return 7 }), 7)
   assert.equal(called, 1)
   assert.equal(Array.isArray(frozen.tools[0].parameters.properties.blocks.items.properties.position.items), true)
-  assert.equal(applyGoogleToolSanitize({ provider: 'deepseek', tools: [tool] }), false)
+  const size = { type: 'object', properties: { size: { type: 'array', items: [{ type: 'number' }, { type: 'number' }, { type: 'number' }] } } }
+  const render = { name: 'mcp__deepslate__render_blocks', parameters: size }
+  const deepseek = { provider: 'deepseek-official', tools: [render] }
+  assert.equal(applyGoogleToolSanitize(deepseek), true)
+  assert.deepEqual(deepseek.tools[0].parameters.properties.size, { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 })
+  assert.equal(Array.isArray(render.parameters.properties.size.items), true)
   guard.dispose()
   assert.equal(listener, null)
 })

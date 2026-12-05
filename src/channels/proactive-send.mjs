@@ -497,6 +497,7 @@ export function createProactiveSendFeature(ctx, getConfig, options = {}) {
     [TELEGRAM_PROACTIVE_TOOL, createTelegramProactiveTool(depsFor(options.sendTelegram))],
     [QQ_PROACTIVE_TOOL, createQqProactiveTool(depsFor(options.sendQq))],
   ])
+  for (const tool of toolByName.values()) options.ownTool?.(tool)
 
   function presetOf(agent) {
     if (typeof options.presetOf === 'function') return String(options.presetOf(agent) || '').trim()

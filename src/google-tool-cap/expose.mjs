@@ -1,8 +1,4 @@
-/**
- * Pure selection of which tools to send when a provider hard-caps declarations
- * (Google / Vertex: 512 functionDeclarations). Prefer discovery (core + find_tools
- * + session pins + history-used) over silent truncate.
- */
+/** 按注册来源收敛工具声明，保留外部工具与会话已加载的能力。 */
 
 export const VERTEX_FUNCTION_DECLARATIONS_CAP = 512
 
@@ -51,74 +47,28 @@ export function assertUnderCap(tools, cap = VERTEX_FUNCTION_DECLARATIONS_CAP) {
   return tools.slice(0, cap)
 }
 
-/**
- * @param {object} opts
- * @param {Array<{name:string}>} opts.tools - full tool schemas for this request
- * @param {string} opts.provider
- * @param {number} [opts.cap=512]
- * @param {string[]} [opts.pins] - session-pinned names (from find_tools)
- * @param {Iterable<string>} [opts.historyUsed]
- * @param {{name:string, description?:string, parameters?:object}} [opts.findToolsSchema] - inject if missing
- * @returns {{ tools: typeof opts.tools, mode: 'passthrough'|'discovery', dropped: number, kept: number }}
- */
+/** 只收敛明确属于本插件的声明，其它来源保持顺序且不受数量裁剪。 */
 export function selectExposedTools({
-  tools,
-  provider,
-  cap = VERTEX_FUNCTION_DECLARATIONS_CAP,
-  pins = [],
-  historyUsed = [],
-  findToolsSchema = null,
-  findToolsName = 'find_tools',
+  tools, provider, cap = VERTEX_FUNCTION_DECLARATIONS_CAP, pins = [], historyUsed = [],
+  findToolsSchema = null, findToolsName = 'find_tools', isOwned = () => false,
 } = {}) {
   const list = Array.isArray(tools) ? tools : []
-  if (!isGoogleToolCapProvider(provider) || list.length <= cap) {
-    return { tools: list, mode: 'passthrough', dropped: 0, kept: list.length }
-  }
-
-  const byName = new Map()
-  for (const t of list) {
-    if (t && typeof t.name === 'string' && !byName.has(t.name)) byName.set(t.name, t)
-  }
-  if (findToolsSchema && typeof findToolsSchema.name === 'string' && !byName.has(findToolsSchema.name)) {
-    byName.set(findToolsSchema.name, findToolsSchema)
-  }
-
-  const must = new Set()
-  // Core: non-MCP always kept (bash, fs, web, …)
-  for (const name of byName.keys()) {
-    if (!isMcpToolName(name)) must.add(name)
-  }
-  must.add(findToolsName)
-  for (const n of pins || []) if (typeof n === 'string' && n) must.add(n)
-  for (const n of historyUsed || []) if (typeof n === 'string' && n) must.add(n)
-
-  const exposed = []
-  const seen = new Set()
-  const push = (name) => {
-    if (!name || seen.has(name) || exposed.length >= cap) return
-    const t = byName.get(name)
-    if (!t) return
-    seen.add(name)
-    exposed.push(t)
-  }
-
-  // Order: find_tools first (discoverability), then other core, then pins/history, then nothing else
-  push(findToolsName)
-  for (const name of [...must].sort()) {
-    if (name === findToolsName) continue
-    if (!isMcpToolName(name)) push(name)
-  }
-  for (const name of pins || []) push(name)
-  for (const name of historyUsed || []) push(name)
-
-  // If still under cap after must-haves, do NOT fill with random MCP — discovery only.
-  // (Filling would recreate the shadowing problem and burn the budget on generalists.)
-
-  const finalTools = assertUnderCap(exposed, cap)
-  return {
-    tools: finalTools,
-    mode: 'discovery',
-    dropped: Math.max(0, byName.size - finalTools.length),
-    kept: finalTools.length,
-  }
+  const owned = list.filter((t) => t.name !== findToolsName && isOwned(t.name))
+  if (!owned.length) return { tools: list, mode: 'passthrough', dropped: 0, kept: list.length }
+  const external = list.filter((t) => t.name !== findToolsName && !isOwned(t.name))
+  const finder = list.find((t) => t.name === findToolsName) || findToolsSchema
+  const requested = new Set([...pins, ...historyUsed])
+  // Google 的声明上限仅约束本插件可追加的数量，绝不以兜底裁剪误删外部工具。
+  const room = isGoogleToolCapProvider(provider) ? Math.max(0, cap - external.length - (finder ? 1 : 0)) : Infinity
+  const selected = owned.filter((t) => requested.has(t.name)).slice(0, room)
+  const selectedNames = new Set(selected.map((t) => t.name))
+  const exposed = list.filter((t) => t.name === findToolsName || !isOwned(t.name) || selectedNames.has(t.name)).map((t) => {
+    if (!isOwned(t.name) || t.deferLoading !== true) return t
+    // find_tools 已经完成发现；已选工具应立即可调用，不能继续等待宿主的延迟发现。
+    const active = { ...t }
+    delete active.deferLoading
+    return active
+  })
+  if (finder && !exposed.some((t) => t.name === findToolsName)) exposed.push(finder)
+  return { tools: exposed, mode: 'discovery', dropped: owned.length - selected.length, kept: exposed.length }
 }

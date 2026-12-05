@@ -9,6 +9,7 @@ import { createCircuitBreaker } from './circuit.mjs'
 import { findSessionLogPath } from './zstd-log.mjs'
 import { createSamplingStore, mountSamplingExtensions, samplingPayload, SamplingError } from './sampling.mjs'
 import { dataDir } from '../tools.mjs'
+import { trackRewriteHandles, withReleasedSession } from './rewrite.mjs'
 
 export { listUserTurns, truncateSession, extractUserText, rewindTailTurn, resolveAnchorSeq, recallLiveTurn, recallLiveOutput, findSessionLogPath, createCircuitBreaker }
 
@@ -368,22 +369,30 @@ export async function handleSessionApi(ctx, circuit, req, res, sub, { sendJson, 
     let userMessageSeq
     try { userMessageSeq = resolveAnchorSeq(sessionId, body) }
     catch (e) { return void sendJson(res, e.status || 400, { ok: false, error: String(e.message || e) }) }
-    const attached = await ensureLiveSession(ctx, sessionId)
-    if (attached?.live) {
-      const stopped = stopOpenTurn(ctx, sessionId, attached.agent)
-      if (stopped) {
-        const idle = await waitUntilIdle(ctx, sessionId, attached.agent)
-        if (!idle) return void sendJson(res, 409, { ok: false, error: 'turn is still running', stopped })
-      }
-      let recalled
-      try { recalled = recallLiveTurn(attached.live, userMessageSeq) }
-      catch (e) { return void sendJson(res, e.status || 500, { ok: false, error: String(e.message || e), stopped }) }
-      await flushLive(attached.sessions, attached.live)
-      return void sendJson(res, 200, { ...recalled, stopped })
+    try {
+      const result = await withReleasedSession(ctx, sessionId, () =>
+        truncateSession(sessionId, userMessageSeq, { keepMode: 'before-turn', createBackup: false }))
+      const { userText: _deletedText, ...publicResult } = result
+      // Disposal publishes session/removed. Resume the shortened log through the
+      // host preset controller so the same ID becomes available again before UI resync.
+      const restored = await ensureLiveSession(ctx, sessionId)
+      const available = !!(restored?.agent && restored?.live)
+      return void sendJson(res, 200, { ...publicResult, applied: 'deleted', restored: available,
+        hint: available ? '已删除本回合及之后的记录，会话已恢复。' :
+          `内容已删除，但会话恢复失败：${restored?.error || '未能重新打开会话'}。请重新打开该会话。` })
+    } catch (error) {
+      return void sendJson(res, error.status || 500, { ok: false, error: String(error.message || error) })
     }
-    const prep = await prepareForRewrite(ctx, sessionId)
-    const result = truncateSession(sessionId, userMessageSeq, { keepMode: 'before-turn' })
-    return void sendJson(res, 200, { ...result, prepare: prep })
+  }
+
+  if (path === '/restore' && req.method === 'POST') {
+    if (!sessionControlsOn()) return void sendJson(res, 403, { ok: false, error: '会话控制未启用' })
+    const body = JSON.parse(await readBody(req) || '{}')
+    if (!body.sessionId) return void sendJson(res, 400, { ok: false, error: 'sessionId required' })
+    const restored = await ensureLiveSession(ctx, body.sessionId)
+    const available = !!(restored?.agent && restored?.live)
+    return void sendJson(res, available ? 200 : 409, { ok: available, restored: available,
+      sessionId: body.sessionId, ...(available ? {} : { error: restored?.error || '会话恢复失败' }) })
   }
 
   if (path === '/regenerate' && req.method === 'POST') {
@@ -436,6 +445,7 @@ export async function handleSessionApi(ctx, circuit, req, res, sub, { sendJson, 
  * Install circuit breaker + return handle for API.
  */
 export function mountSessionControls(ctx, getConfig) {
+  trackRewriteHandles(service(ctx, 'agents'))
   const circuit = createCircuitBreaker(ctx, getConfig)
   const disposeCircuit = circuit.install()
   let sampling = null

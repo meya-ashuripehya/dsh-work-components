@@ -1,11 +1,12 @@
 /**
  * 工具参数 JSON Schema 兼容化：把 draft-04 元组写法 items: [...]（zod-to-json-schema 的 tuple）
  * 改写为单个 schema + minItems/maxItems，并去掉 prefixItems / additionalItems。
- * xAI / Gemini / Claude 都拒绝数组形式的 items（Gemini / Vertex 会回 HTTP 400：
- * items must be a boolean or an object）。纯函数，不修改输入。
+ * DeepSeek、xAI、Gemini、Claude 都拒绝数组形式的 items（HTTP 400：
+ * items 必须是 boolean 或 object）。纯函数，不修改输入。
  *
  * 工具对象上可能出现的 schema 字段：parameters、inputSchema、input_schema、parametersJsonSchema。
  * 聊天室目录、toGeminiTools、以及 google-schema 对宿主 llm.stream / prepareCall 的改写都走这里。
+ * DeepSeek 在 model.toolUpdate 开启时不发 options.tools，而发 toolHistory 里的声明，所以历史也要折叠。
  */
 const MAP_KEYS = ['properties', 'patternProperties', '$defs', 'definitions']
 const LIST_KEYS = ['anyOf', 'oneOf', 'allOf']
@@ -67,4 +68,29 @@ export function sanitizeToolSchemas(tools) {
     }
     return touch ? { ...t, ...patch } : t
   })
+}
+
+/**
+ * 折叠 toolHistory.tools 与每次 additions 里的元组 items。
+ * 没有可折叠的列表时返回原引用。不修改输入。
+ * @param {{ tools?: unknown, updates?: { additions?: unknown }[] } | null | undefined} history
+ */
+export function sanitizeToolHistory(history) {
+  if (!history || typeof history !== 'object') return history
+  const tools = Array.isArray(history.tools) ? sanitizeToolSchemas(history.tools) : history.tools
+  let updates = history.updates
+  let updatesChanged = false
+  if (Array.isArray(history.updates)) {
+    updates = history.updates.map((u) => {
+      if (!u || typeof u !== 'object' || !Array.isArray(u.additions)) return u
+      updatesChanged = true
+      return { ...u, additions: sanitizeToolSchemas(u.additions) }
+    })
+  }
+  if (tools === history.tools && !updatesChanged) return history
+  return {
+    ...history,
+    ...(tools === history.tools ? {} : { tools }),
+    ...(updatesChanged ? { updates } : {}),
+  }
 }

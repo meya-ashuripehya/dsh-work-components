@@ -737,36 +737,41 @@ test('a 1210 second file under 8MB is segmented by the session tool without a kn
   const watch = list.find((t) => t.name === 'watch_video')
   try {
     const described = await describe.execute({ source: proof })
-    assert.match(described.text, /片段/)
-    assert.equal(uploads.length, 3)
+    assert.equal(described.catalog, true)
+    assert.equal(described.segments.length, 3)
+    assert.equal(uploads.length, 0)
     const bins = await resolveVideoFfmpeg({})
     const expected = [600, 600, 20]
     const submitted = []
-    for (let i = 0; i < uploads.length; i++) {
+    for (let i = 0; i < expected.length; i++) {
+      const viewed = await describe.execute({ source: proof, segment: i + 1 })
+      assert.match(viewed.text, /长视频片段/)
+      assert.equal(uploads.length, i + 1)
       const piece = join(dir, `submitted-${i}.mp4`)
       await writeFile(piece, uploads[i])
       const media = await probeMedia(piece, { ffprobe: bins.ffprobe })
       assert.ok(Math.abs(media.duration - expected[i]) < 1.5, `提交的第 ${i + 1} 段实际时长 ${media.duration}，计划 ${expected[i]}`)
       assert.ok(media.startTime < 0.5)
       assert.ok(uploads[i].length < before.size * 4)
-      submitted.push({ index: i, plannedDuration: expected[i], probedDuration: media.duration, probedStart: media.startTime, bytes: uploads[i].length })
+      submitted.push({ index: i + 1, plannedDuration: expected[i], probedDuration: media.duration, probedStart: media.startTime, bytes: uploads[i].length })
     }
-    uploads.length = 0
-    const watched = await watch.execute({ source: proof, question: '这一小段里有什么', start: '100', end: '130' })
+    const listedOnly = await watch.execute({ source: proof, question: '这一小段里有什么', start: '100', end: '130' })
+    assert.equal(listedOnly.catalog, true)
+    assert.equal(uploads.length, 3)
+    const watched = await watch.execute({ source: proof, question: '这一小段里有什么', segment: 1 })
     assert.match(watched.text, /长视频片段/)
-    assert.equal(uploads.length, 1)
-    const one = join(dir, 'submitted-range.mp4')
-    await writeFile(one, uploads[0])
+    assert.equal(uploads.length, 4)
+    const one = join(dir, 'submitted-segment.mp4')
+    await writeFile(one, uploads[3])
     const range = await probeMedia(one, { ffprobe: bins.ffprobe })
-    assert.ok(Math.abs(range.duration - 30) < 1.5, `范围问答实际上传时长 ${range.duration}`)
-    assert.ok(uploads[0].length < before.size)
+    assert.ok(Math.abs(range.duration - expected[0]) < 1.5, `指定第 1 段实际上传时长 ${range.duration}`)
     await writeFile(join(samples, 'long-1210-submit.json'), JSON.stringify({
       source: proof,
       sourceBytes: before.size,
       sourceMtime: before.mtime.toISOString(),
-      note: 'describe_video / watch_video 替身收到的实际上传字节，经 ffprobe 复核。没有调用计费 Gemini，也没有改写原片。',
+      note: '不带 segment 只列出分段、不上传。指定 segment 后才上传那一段。经 ffprobe 复核。没有调用计费 Gemini，也没有改写原片。',
       describe: submitted,
-      watch: { start: 100, end: 130, probedDuration: range.duration, probedStart: range.startTime, bytes: uploads[0].length },
+      watch: { segment: 1, probedDuration: range.duration, probedStart: range.startTime, bytes: uploads[3].length },
     }, null, 2))
     const after = await stat(proof)
     assert.equal(after.size, before.size)

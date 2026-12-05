@@ -17,11 +17,11 @@ describe('google tool cap expose', () => {
     assert.equal(isGoogleToolCapProvider('deepseek'), false)
   })
 
-  it('passthrough under cap', () => {
+  it('discovery applies under cap', () => {
     const tools = [mk('bash'), mk('mcp__a__x')]
-    const r = selectExposedTools({ tools, provider: 'google-vertex' })
-    assert.equal(r.mode, 'passthrough')
-    assert.equal(r.tools.length, 2)
+    const r = selectExposedTools({ tools, provider: 'google-vertex', isOwned: (name) => name.startsWith('mcp__') })
+    assert.equal(r.mode, 'discovery')
+    assert.deepEqual(r.tools.map((t) => t.name), ['bash'])
   })
 
   it('discovery keeps non-mcp + find_tools + pins + history, drops other mcp', () => {
@@ -35,7 +35,7 @@ describe('google tool cap expose', () => {
     const pins = ['mcp__desktop__click']
     const r = selectExposedTools({
       tools,
-      provider: 'google-vertex',
+      provider: 'google-vertex', isOwned: (name) => name.startsWith('mcp__'),
       pins,
       historyUsed: ['mcp__windows__powershell'],
       findToolsSchema: mk('find_tools'),

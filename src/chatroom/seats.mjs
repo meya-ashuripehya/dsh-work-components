@@ -87,7 +87,7 @@ export function chatroomSchemaShape(z) {
     chatroomToolPromptTokens: z.natural().min(500).max(64000).default(6000).description('每次调用中工具结果预览合计的上限（tokens），超出的较早结果折叠。默认 6000。'),
     chatroomToolWallClockMin: z.natural().min(1).max(120).default(15).description('单个成员一次发言中工具循环的时间上限（分钟），到时要求收尾。默认 15。'),
     chatroomAttachEnabled: z.boolean().default(true).description('聊天室附件：接收桌面端与绑定 Telegram 群的图片、文件、语音（单个 25 MB 以内，永久保存在房间目录 attachments/），成员可查看、读取并发送附件。在聊天室面板「附件与语音」中设置。'),
-    chatroomAttachDescribe: z.boolean().default(true).description('为看不到图片的成员生成图片描述：由房间中能识图的成员所用模型生成（经 DSH 服务商层），没有能识图的成员时改用 Vision Router 插件。'),
+    chatroomAttachDescribe: z.boolean().default(true).description('为看不到图片的成员生成图片描述：优先由房间中能识图的成员所用模型生成（经 DSH 服务商层）；否则经本插件直连 Gemini（密钥与语音转写相同）；再不行时改用 Vision Router 插件。'),
     chatroomTranscribeEnabled: z.boolean().default(true).description('语音 / 音频消息经 Google Gemini（gemini-3.5-transcribe）转写为文字，原始音频保留为附件。'),
     chatroomTranscribeModel: z.string().default('gemini-3.5-transcribe').description('转写模型，默认 gemini-3.5-transcribe。'),
   chatroomVideoEnabled: z.boolean().default(true).description('（旧键）视频理解开关，已移到「多模态 › 视频理解」（videoEnabled）；启动时自动迁移，仅为兼容保留。'),

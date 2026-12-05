@@ -4,8 +4,8 @@ import { join } from 'node:path'
 
 /**
  * 聊天室心跳（MVP）：回合结束（done / ended）后，经 DSH Host Schedule
- * schedule.create(sessionId, { title, prompt, after_seconds }) 向所选会话投递一次提醒；
- * 新一轮开始（run running:true）时 delete + 取消。相对 after 不可 update，刷新一律 delete+create。宿主 create 非 Remote，插件须 inject schedule。
+ * 向所选会话投递一次提醒（兼容新旧 Schedule API）；
+ * 新一轮开始（run running:true）时取消。刷新一律先取消再创建，插件须 inject schedule。
  * 默认关闭；目标会话由设置 chatroomHeartbeatSessionId 指定（侧栏普通智能体会话，勿用「聊天室：…」房间会话）。
  */
 export const HEARTBEAT_TITLE = '聊天室心跳'
@@ -31,6 +31,13 @@ export function dshHome() {
 export function isUnsuitableSessionId(id) {
   const s = String(id || '')
   return !s || s.startsWith('cron-exec-')
+}
+
+function archivedSessionIds(home = dshHome()) {
+  try {
+    const raw = JSON.parse(readFileSync(join(home, 'storages', 'workspace.json'), 'utf8').replace(/^\uFEFF/, ''))
+    return new Set(raw?.global?.archivedSessionIds || [])
+  } catch { return new Set() }
 }
 
 /**
@@ -80,10 +87,11 @@ export function listSessionsFromProjCache(home = dshHome()) {
   let names
   try { names = readdirSync(dir) } catch { return [] }
   const out = []
+  const archived = archivedSessionIds(home)
   for (const name of names) {
     if (!name.endsWith('.json')) continue
     const id = name.slice(0, -'.json'.length)
-    if (isUnsuitableSessionId(id)) continue
+    if (isUnsuitableSessionId(id) || archived.has(id)) continue
     try {
       const raw = JSON.parse(readFileSync(join(dir, name), 'utf8'))
       const rows = raw?.record?.rows || {}
@@ -145,6 +153,8 @@ export function createHeartbeat({ ctx, getConfig, logger, getRoomTitle } = {}) {
   /** @type {{ at: number, roomId?: string, reason?: string, ok: boolean, skipped?: string, error?: string, id?: string, sessionId?: string, after_seconds?: number } | null} */
   let lastAttempt = null
   let chain = Promise.resolve()
+  let disposed = false
+  const runningRooms = new Set()
   const warn = (m, e) => { try { logger?.warn?.('dsh-workbench chatroom heartbeat: ' + m, e?.message || e || '') } catch {} }
 
   function noteAttempt(rec) {
@@ -161,12 +171,17 @@ export function createHeartbeat({ ctx, getConfig, logger, getRoomTitle } = {}) {
 
   async function disarm() {
     const cur = pending
-    pending = null
     if (!cur?.id || !cur?.sessionId) return { ok: true, deleted: false }
     const api = scheduleApi()
-    if (!api || typeof api.delete !== 'function') return { ok: false, error: 'schedule 服务不可用' }
+    if (!api || (typeof api.delete !== 'function' && typeof api.edit !== 'function')) return { ok: false, error: 'schedule 服务不可用' }
     try {
-      const r = await api.delete({ sessionId: cur.sessionId, id: cur.id })
+      const r = typeof api.edit === 'function'
+        ? await api.edit({ id: cur.id, action: 'delete' })
+        : await api.delete({ sessionId: cur.sessionId, id: cur.id })
+      if (r?.deleted !== true && r?.code !== 'schedule_not_found') {
+        return { ok: false, error: '取消提醒未获确认', id: cur.id }
+      }
+      pending = null
       return { ok: true, deleted: r?.deleted === true, id: cur.id }
     } catch (e) {
       warn('delete failed', e)
@@ -180,6 +195,9 @@ export function createHeartbeat({ ctx, getConfig, logger, getRoomTitle } = {}) {
    */
   async function arm(roomId, reason) {
     const st = heartbeatSettings(typeof getConfig === 'function' ? getConfig() : {})
+    if (disposed || runningRooms.size) {
+      return noteAttempt({ ok: false, skipped: disposed ? 'disposed' : 'room-running', roomId, reason })
+    }
     if (!st.enabled) {
       warn('arm skipped: disabled')
       return noteAttempt({ ok: false, skipped: 'disabled', roomId: String(roomId || ''), reason: String(reason || '') })
@@ -187,6 +205,9 @@ export function createHeartbeat({ ctx, getConfig, logger, getRoomTitle } = {}) {
     if (!st.sessionId) {
       warn('arm skipped: no-session')
       return noteAttempt({ ok: false, skipped: 'no-session', roomId: String(roomId || ''), reason: String(reason || '') })
+    }
+    if (isUnsuitableSessionId(st.sessionId) || archivedSessionIds().has(st.sessionId)) {
+      return noteAttempt({ ok: false, skipped: 'invalid-session', sessionId: st.sessionId, roomId, reason })
     }
     if (!ARM_REASONS.has(String(reason || ''))) {
       warn('arm skipped: reason=' + String(reason || ''))
@@ -200,7 +221,8 @@ export function createHeartbeat({ ctx, getConfig, logger, getRoomTitle } = {}) {
       return noteAttempt({ ok: false, error: 'schedule 服务不可用', roomId: String(roomId || ''), reason: String(reason || ''), sessionId: st.sessionId })
     }
 
-    await disarm()
+    const cancelled = await disarm()
+    if (!cancelled.ok) return noteAttempt({ ...cancelled, roomId, reason })
 
     let roomTitle = ''
     try {
@@ -212,7 +234,12 @@ export function createHeartbeat({ ctx, getConfig, logger, getRoomTitle } = {}) {
     const title = HEARTBEAT_TITLE
     const prompt = buildHeartbeatPrompt({ roomId, roomTitle, reason, intervalMin: st.intervalMin })
     try {
-      const rec = await api.create(st.sessionId, { title, prompt, after_seconds })
+      // Current Host uses a typed timing + explicit target; older Host uses (sessionId, request).
+      // Never retry create with another shape after an error: a durable write may already exist.
+      if (disposed || runningRooms.size) return noteAttempt({ ok: false, skipped: 'room-running', roomId, reason })
+      const rec = typeof api.edit === 'function'
+        ? await api.create({ title, prompt, timing: { kind: 'after', after_seconds }, target: { kind: 'session', sessionId: st.sessionId } })
+        : await api.create(st.sessionId, { title, prompt, after_seconds })
       const id = String(rec?.id || '')
       if (!id) {
         warn('arm failed: create 未返回编号')
@@ -228,13 +255,14 @@ export function createHeartbeat({ ctx, getConfig, logger, getRoomTitle } = {}) {
 
   /** 挂到聊天室 emit：run 开始取消；run 结束且 reason 为 done/ended 时武装。 */
   function onRunEvent(roomId, event) {
-    if (!event || event.type !== 'run') return
+    if (disposed || !event || event.type !== 'run') return
     if (event.running === true) {
-      void enqueue(() => disarm())
-      return
+      runningRooms.add(String(roomId))
+      return enqueue(() => disarm())
     }
     if (event.running === false) {
-      void enqueue(() => arm(roomId, event.reason))
+      runningRooms.delete(String(roomId))
+      return enqueue(() => arm(roomId, event.reason))
     }
   }
 
@@ -257,15 +285,18 @@ export function createHeartbeat({ ctx, getConfig, logger, getRoomTitle } = {}) {
   async function listSessions() {
     /** @type {Map<string, { id: string, title: string, chatroom: boolean }>} */
     const byId = new Map()
+    const archived = archivedSessionIds()
     for (const s of listSessionsFromProjCache()) byId.set(s.id, s)
 
     const sessions = svc(ctx, 'sessions')
-    const list = typeof sessions?.list === 'function' ? sessions.list() : []
+    const list = typeof sessions?.list === 'function' ? await sessions.list() : []
     const proj = svc(ctx, 'sessionProjections')
     for (const s of Array.isArray(list) ? list : []) {
       const id = String(s?.id || '')
-      if (isUnsuitableSessionId(id)) continue
-      if (isBlankSession(proj, s)) continue
+      if (isUnsuitableSessionId(id) || archived.has(id) || isBlankSession(proj, s)) {
+        byId.delete(id)
+        continue
+      }
       let title = titleFromSessionMeta(proj, s)
       if (!title && byId.has(id)) title = byId.get(id).title
       const label = title || id
@@ -275,17 +306,32 @@ export function createHeartbeat({ ctx, getConfig, logger, getRoomTitle } = {}) {
   }
 
   async function dispose() {
+    disposed = true
     await enqueue(() => disarm())
+  }
+
+  function sync() {
+    return enqueue(async () => {
+      if (!pending) return
+      const st = heartbeatSettings(typeof getConfig === 'function' ? getConfig() : {})
+      if (st.enabled && st.sessionId === pending.sessionId && afterSecondsFromMinutes(st.intervalMin) === pending.after_seconds
+        && !archivedSessionIds().has(st.sessionId)) return
+      const roomId = pending.roomId
+      const result = await disarm()
+      if (!result.ok) return noteAttempt({ ...result, roomId, reason: 'settings' })
+      if (st.enabled) return arm(roomId, 'done')
+    })
   }
 
   return {
     onRunEvent,
-    arm,
-    disarm,
+    arm: (roomId, reason) => enqueue(() => arm(roomId, reason)),
+    disarm: () => enqueue(() => disarm()),
     status,
     lastArm,
     listSessions,
     dispose,
+    sync,
     settings: () => heartbeatSettings(typeof getConfig === 'function' ? getConfig() : {}),
   }
 }

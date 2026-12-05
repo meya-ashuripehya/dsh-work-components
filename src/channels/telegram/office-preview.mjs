@@ -18,12 +18,15 @@ function clip(text) {
 }
 
 function decodeXml(value) {
-  return String(value ?? '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, '&')
+  const named = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }
+  // OOXML 常把中文写成数字字符引用；只解一层，避免把正文里的实体示例重复展开。
+  return String(value ?? '').replace(/&(?:#([0-9]+)|#[xX]([0-9a-fA-F]+)|(lt|gt|quot|apos|amp));/g, (match, decimal, hex, name) => {
+    if (name) return named[name]
+    const code = parseInt(hex || decimal, hex ? 16 : 10)
+    const valid = code === 9 || code === 10 || code === 13 ||
+      (code >= 0x20 && code <= 0xd7ff) || (code >= 0xe000 && code <= 0xfffd) || (code >= 0x10000 && code <= 0x10ffff)
+    return valid ? String.fromCodePoint(code) : match
+  })
 }
 
 function readZip(buf) {
@@ -100,7 +103,65 @@ function sharedStrings(xml) {
   return out
 }
 
-function sheetRows(xml, strings) {
+function xmlAttribute(attrs, name) {
+  const match = new RegExp('\\b' + name + `=["']([^"']*)["']`).exec(attrs || '')
+  return match ? decodeXml(match[1]) : ''
+}
+
+const BUILTIN_DATES = new Map([
+  [14, 'mm-dd-yy'], [15, 'd-mmm-yy'], [16, 'd-mmm'], [17, 'mmm-yy'],
+  [18, 'h:mm AM/PM'], [19, 'h:mm:ss AM/PM'], [20, 'h:mm'], [21, 'h:mm:ss'], [22, 'm/d/yy h:mm'],
+  [27, 'yyyy/m/d'], [28, 'yyyy/m/d'], [29, 'yyyy/m/d'], [30, 'm/d/yy'], [31, 'yyyy/m/d'],
+  [32, 'h:mm'], [33, 'h:mm:ss'], [36, 'yyyy/m/d'],
+  [45, 'mm:ss'], [46, '[h]:mm:ss'], [47, 'mmss.0'],
+  ...[50, 51, 54, 57, 58].map((id) => [id, 'yyyy/m/d']),
+])
+
+function dateStyles(xml) {
+  const custom = new Map()
+  for (const match of String(xml || '').matchAll(/<numFmt\b([^>]*)\/?>/g)) {
+    custom.set(Number(xmlAttribute(match[1], 'numFmtId')), xmlAttribute(match[1], 'formatCode'))
+  }
+  const cellXfs = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml || '')?.[1] || ''
+  return [...cellXfs.matchAll(/<xf\b([^>]*)>/g)].map((match) => {
+    const id = Number(xmlAttribute(match[1], 'numFmtId'))
+    const format = custom.get(id) ?? BUILTIN_DATES.get(id) ?? ''
+    // 引号、转义和区域/颜色标记里的字母不是日期占位符。
+    const code = format.replace(/"[^"\n]*"|\\.|_.|\*./g, '').split(';')[0]
+      .replace(/\[(?![hms]+\])[^\]]*\]/gi, '').toLowerCase()
+    const time = /h|s|am\/pm|a\/p|\[[hms]+\]/.test(code)
+    const date = /y|d/.test(code) || (!time && /m/.test(code))
+    return date || time ? { date, time, seconds: /s/.test(code), elapsed: /\[[hms]+\]/.test(code) } : null
+  })
+}
+
+function displaySerial(value, style, date1904) {
+  if (!style || !String(value).trim()) return value
+  const serial = Number(value)
+  if (!Number.isFinite(serial) || serial < 0 || serial >= (date1904 ? 2957004 : 2958466)) return value
+  const pad = (n) => String(n).padStart(2, '0')
+  let days = Math.floor(serial)
+  let seconds = Math.round((serial - days) * 86400)
+  if (style.time && seconds === 86400) { days++; seconds = 0 }
+  let date = ''
+  if (style.date) {
+    if (!date1904 && days === 60) date = '1900-02-29'
+    else {
+      // Excel 序列值没有时区；使用 UTC 做日历运算，避免按本机时区移位。
+      const base = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 31)
+      const offset = date1904 ? days : days - (days >= 60 ? 1 : 0)
+      const day = new Date(base + offset * 86400000)
+      if (!Number.isFinite(day.getTime()) || day.getUTCFullYear() > 9999) return value
+      date = `${day.getUTCFullYear()}-${pad(day.getUTCMonth() + 1)}-${pad(day.getUTCDate())}`
+    }
+  }
+  if (!style.time) return date
+  const hours = style.elapsed ? days * 24 + Math.floor(seconds / 3600) : Math.floor(seconds / 3600)
+  const time = `${pad(hours)}:${pad(Math.floor(seconds / 60) % 60)}` + (style.seconds ? `:${pad(seconds % 60)}` : '')
+  return date ? date + ' ' + time : time
+}
+
+function sheetRows(xml, strings, styles = [], date1904 = false) {
   const rows = []
   const cells = String(xml ?? '').matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)
   for (const cell of cells) {
@@ -114,7 +175,10 @@ function sheetRows(xml, strings) {
     let text = ''
     if (type === 's') text = strings[Number(value)] || ''
     else if (type === 'inlineStr') text = xmlParts(cell[2], 't').join('')
-    else if (value !== undefined) text = decodeXml(value)
+    else if (value !== undefined) {
+      const decoded = decodeXml(value)
+      text = !type || type === 'n' ? displaySerial(decoded, styles[Number(xmlAttribute(attrs, 's')) || 0], date1904) : decoded
+    }
     if (!rows[row]) rows[row] = []
     rows[row][col] = text
   }
@@ -131,12 +195,15 @@ function sheetRows(xml, strings) {
 function xlsxPreview(buf) {
   const zip = readZip(buf)
   const strings = sharedStrings(zip.get('xl/sharedStrings.xml')?.toString('utf8'))
+  const styles = dateStyles(zip.get('xl/styles.xml')?.toString('utf8'))
+  const workbook = zip.get('xl/workbook.xml')?.toString('utf8') || ''
+  const date1904 = /^(1|true)$/i.test(xmlAttribute(/<workbookPr\b([^>]*)>/.exec(workbook)?.[1], 'date1904'))
   const names = [...zip.keys()].filter((name) => /^xl\/worksheets\/sheet\d+\.xml$/.test(name))
     .sort((a, b) => Number(a.match(/\d+/)[0]) - Number(b.match(/\d+/)[0]))
   const blocks = []
   const lines = []
   for (const name of names.slice(0, 3)) {
-    const rows = sheetRows(zip.get(name).toString('utf8'), strings)
+    const rows = sheetRows(zip.get(name).toString('utf8'), strings, styles, date1904)
     if (!rows.length) continue
     blocks.push(rows)
     const title = names.length > 1 ? '工作表 ' + name.match(/\d+/)[0] : ''

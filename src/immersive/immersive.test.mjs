@@ -187,6 +187,23 @@ describe('immersive feature', () => {
     assert.ok(lastSystemText(env.streamed[3]).endsWith('我的说明'))
   })
 
+  it('前50轮测试保留工具发现，但不追加默认或自定义系统提示', async () => {
+    env.sessionPreset.set('s-first50', 'first50-find-tools')
+    const messages = Object.freeze([{ role: 'user', content: [{ type: 'text', text: '在吗' }] }])
+    for (const immersiveHint of ['', '自定义办事说明']) {
+      config = { immersiveEnabled: true, immersivePresets: 'qq-bare,first50-find-tools', immersiveHint }
+      await feature.sync()
+      env.llm.stream(Object.freeze({ sessionId: 's-first50', tools: Object.freeze(catalog()), messages }))
+      const sent = env.streamed.at(-1)
+      assert.equal(sent.messages, messages)
+      assert.ok(names(sent.tools).includes(FIND_TOOLS_NAME))
+    }
+    registerOwnerGate({ isAuthorizedTurn: () => false })
+    env.llm.stream(Object.freeze({ sessionId: 's-first50', tools: Object.freeze(catalog()), messages }))
+    assert.equal(env.streamed.at(-1).messages, messages)
+    assert.ok(names(env.streamed.at(-1).tools).includes(DOOR_NAME))
+  })
+
   it('闸门：所有者前台能调 find_tools 和已钉选的功能，不能再交办；陌生人前台仍只能调门；其余会话不能调门', async () => {
     await feature.sync()
     pins.set('s-persona', ['web_search'])

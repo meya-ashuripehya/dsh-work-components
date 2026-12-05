@@ -185,3 +185,45 @@ test('feature: 识图 override beats model info, and descriptions come from a vi
     assert.equal(saved.description, 'A tiny red square on white.'); assert.equal(saved.describedBy, 'Gemini')
   } finally { feat.dispose?.(); await rm(dir, { recursive: true, force: true }) }
 })
+
+test('feature: no vision-capable seats → describeImage uses Gemini direct API', async () => {
+  const dir = await tmp()
+  const GKEY = 'AIzaFAKEFAKEFAKEFAKEFAKEFAKEFAKE00000'
+  const gem = []
+  const llm = {
+    listProviders: () => [{ id: 'deepseek' }],
+    resolveModelInfo: async (p, m) => ({ provider: p, id: m, inputModalities: ['text'] }),
+    stream: () => { throw new Error('not used') },
+  }
+  const cfg = {
+    chatroomEnabled: true,
+    chatroomOwnerTelegramId: '1',
+    chatroomSeats: [{ id: 'ds', name: 'DeepSeek', provider: 'deepseek', model: 'deepseek-chat' }],
+  }
+  const feat = createChatroomFeature(null, () => cfg, {
+    dir,
+    llm,
+    presets: null,
+    attachmentService: fakeImages(),
+    credentials: { resolve: async (ref) => (ref === 'GOOGLE_API_KEY' ? GKEY : '') },
+    geminiFetch: async (url, init) => {
+      gem.push(url)
+      assert.equal(init.headers['x-goog-api-key'], GKEY)
+      return { ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'A blue circle.' }] } }] }) }
+    },
+    tools: { schemas: () => [], get: () => undefined },
+    call: async () => { throw new Error('seat call should not run') },
+  })
+  try {
+    const seats = resolveSeats(cfg)
+    assert.equal(await feat.isVision(seats[0]), false)
+    const room = await feat.store.createRoom({ title: 'gemini-desc' })
+    const meta = await feat.attachments.save(room.id, { data: PNG, name: 'p.png', mediaType: 'image/png' })
+    const r = await feat.toolkit.run(room.id, tc('c1', 'view_attachment', { id: meta.id }), { owner: true, seat: seats[0], vision: false })
+    assert.match(r.modelText, /Text description \(written by Gemini\): A blue circle\./)
+    assert.equal(gem.length, 1)
+    const saved = await feat.attachments.get(room.id, meta.id)
+    assert.equal(saved.description, 'A blue circle.')
+    assert.equal(saved.describedBy, 'Gemini')
+  } finally { feat.dispose?.(); await rm(dir, { recursive: true, force: true }) }
+})

@@ -10,6 +10,12 @@ import {
 } from './scenes.mjs'
 
 describe('scenes routing', () => {
+  it('old browser and desktop pins do not route an unrelated notification query', () => {
+    const current = ['mcp__chrome__click', 'mcp__chrome__navigate', 'mcp__windows__powershell']
+    assert.deepEqual(matchScenes('webhook notify user messenger bot qq telegram feishu wechat', { current }), [])
+    assert.deepEqual(matchScenes('browser chrome', { current }).map((scene) => scene.id), ['browser'])
+  })
+
   it('mcpServerOf parses mcp__desktop__click', () => {
     assert.equal(mcpServerOf('mcp__desktop__click'), 'desktop')
     assert.equal(mcpServerOf('bash'), '')

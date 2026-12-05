@@ -182,6 +182,30 @@ test('a later compact does not hide, and a following retract hides only its clos
   assert.equal(api.scNodeHidden(node(6, 'assistant'), plan), false)
 })
 
+test('retract of a failed turn also hides the failure return and the process row', () => {
+  const api = helpers()
+  const events = [
+    { seq: 3552, type: 'turn/end', data: { turn: 103, reason: { kind: 'completed' } } },
+    { seq: 3554, type: 'turn/start', data: { turn: 104 } },
+    { seq: 3556, type: 'step/start', data: { turn: 104, step: 1 } },
+    user(3557, 'question'),
+    { seq: 3558, type: 'assistant/attempt', data: { turn: 104, step: 1 } },
+    { seq: 3559, type: 'step/end', data: { turn: 104, step: 1 } },
+    { seq: 3560, type: 'turn/end', data: { turn: 104, reason: { kind: 'error', error: { message: 'schema' } } } },
+    carrier(3561, RETRACT, 3557, 3557),
+    { seq: 3563, type: 'turn/start', data: { turn: 105 } },
+    user(3566, 'again'),
+  ]
+  const plan = api.scPlanFromEvents(events)
+  assert.equal(api.scSeqHidden(3557, plan), true)
+  assert.equal(api.scNodeHidden(node(3560, 'turn-error'), plan), true)
+  assert.equal(api.scSeqHidden(3558, plan), true)
+  assert.equal(api.scSeqHidden(3554 - 0.1, plan), true)
+  assert.equal(api.scSeqHidden(3552, plan), false)
+  assert.equal(api.scSeqHidden(3566, plan), false)
+  assert.equal(api.scNodeHidden(node(3561, 'user'), plan), false)
+})
+
 test('retract and regenerate stop at endSeq; regenerate still hides output before startSeq', () => {
   const api = helpers()
   const events = [

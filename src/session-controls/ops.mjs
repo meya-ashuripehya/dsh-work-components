@@ -320,7 +320,7 @@ export function listUserTurns(sessionId) {
  *  - 'before-turn' (retract / failed-tail rewind): drop from turn/start inclusive
  *  - 'after-user' (regen prep): keep turn/start + user messages of that turn, drop the rest of the turn and following
  */
-export function truncateSession(sessionId, userMessageSeq, { keepMode = 'before-turn' } = {}) {
+export function truncateSession(sessionId, userMessageSeq, { keepMode = 'before-turn', createBackup = true } = {}) {
   const logPath = findSessionLogPath(sessionId)
   if (!logPath) throw Object.assign(new Error('session log not found: ' + sessionId), { status: 404 })
   const { header, events } = readSessionLog(logPath)
@@ -367,7 +367,7 @@ export function truncateSession(sessionId, userMessageSeq, { keepMode = 'before-
   }
 
   const stamp = stampNow()
-  const backup = backupLog(logPath, stamp)
+  const backup = createBackup ? backupLog(logPath, stamp) : null
   writeSessionLog(logPath, header, finalEvents)
   const clearedCaches = clearDerivedCaches(header.id ?? sessionId)
   const after = readFileSync(logPath)

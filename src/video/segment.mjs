@@ -397,7 +397,7 @@ async function writeJson(file, value) {
   await rename(tmp, file)
 }
 
-function segmentPrompt(piece, duration, { purpose, question }) {
+export function segmentPrompt(piece, duration, { purpose, question }) {
   const head = [
     `这是原视频的一个片段，不是完整视频。原视频总长 ${formatStamp(duration)}。`,
     `本片段覆盖原视频 ${formatStamp(piece.start)}–${formatStamp(piece.end)}。`,
@@ -514,7 +514,15 @@ export async function runSegmented(opts = {}) {
   if (!filePath) return { ok: false, error: '没有可分段的本地视频文件。' }
   try { await ioStat(filePath) } catch { return { ok: false, error: `文件不存在：${filePath}` } }
   if (signal?.aborted) return { ok: false, error: abortMessage(signal) }
-  const lockKey = JSON.stringify({
+  const prepare = opts.analyze === false
+  const lockKey = JSON.stringify(prepare ? {
+    file: resolve(filePath),
+    mode: 'prepare',
+    segmentSeconds,
+    overlapSeconds,
+    uploadMaxBytes,
+    algo: CUT_ALGO,
+  } : {
     file: resolve(filePath),
     purpose,
     question: purpose === 'watch' ? String(opts.question || '').replace(/\s+/g, ' ').trim().toLowerCase() : '',
@@ -550,7 +558,15 @@ async function runSegmentedBody(opts, { filePath, purpose, signal, uploadMaxByte
 
   const fp = await fingerprintFile(filePath, opts.io)
   const cred = credentialHash(opts.credentialMaterial)
-  const params = {
+  const prepare = opts.analyze === false
+  const params = prepare ? {
+    fp: fp.id,
+    segmentSeconds,
+    overlapSeconds,
+    uploadMaxBytes,
+    prepare: true,
+    algo: CUT_ALGO,
+  } : {
     fp: fp.id,
     segmentSeconds,
     overlapSeconds,
@@ -629,6 +645,12 @@ async function runSegmentedBody(opts, { filePath, purpose, signal, uploadMaxByte
   }
   pieces = pieces.map((p, i) => ({ ...p, index: i }))
   if (!pieces.length) return { ok: false, error: '没有生成可上传的片段。' }
+  if (opts.analyze === false) {
+    await sweepParts(paths.clipDir)
+    const stored = pieces.map((p, i) => ({ ...publicPiece(p, i), path: p.path }))
+    await writeJson(paths.manifestFile, { version: 2, algo: CUT_ALGO, fingerprint: fp.id, duration, prepared: true, pieces: stored.map(({ path, ...rest }) => rest) })
+    return { ok: true, prepared: true, text: '', duration, pieces: stored, cacheDir: paths.dir, clipDir: paths.clipDir }
+  }
 
   let active = 0
   let peak = 0
@@ -685,6 +707,67 @@ async function runSegmentedBody(opts, { filePath, purpose, signal, uploadMaxByte
     cacheDir: paths.dir,
     clipDir: paths.clipDir,
     manifestFile: paths.manifestFile,
+  }
+}
+
+/** 只切段并落盘，不调用 Gemini。短于每段时长、或探测失败且未超上传上限时，唯一一段就是原文件。 */
+export async function prepareMedia(opts = {}) {
+  const settings = opts.settings || {}
+  const segmentSeconds = Number(settings.segmentSeconds) > 0 ? Number(settings.segmentSeconds) : DEFAULT_SEGMENT_SECONDS
+  const overlapSeconds = settings.overlapSeconds == null || settings.overlapSeconds === '' ? DEFAULT_OVERLAP_SECONDS : Number(settings.overlapSeconds)
+  let bytes = Number(opts.bytes) || 0
+  if (opts.filePath && !(bytes > 0)) {
+    try { bytes = (await stat(opts.filePath)).size } catch { bytes = 0 }
+  }
+  const uploadMaxBytes = Number(opts.uploadMaxBytes) || SESSION_UPLOAD_MAX
+  let bins = opts.bins
+  const resolveBins = () => resolveVideoFfmpeg({ cfg: opts.cfg, whichImpl: opts.whichImpl, execImpl: opts.execFile, existsImpl: opts.existsImpl })
+  const probe = opts.filePath && settings.autoSegment !== false ? async () => {
+    if (!bins) bins = await resolveBins()
+    if (!bins?.ok) {
+      const err = new Error(bins?.error || FFMPEG_MISSING)
+      err.code = 'FFMPEG_MISSING'
+      err.missing = true
+      throw err
+    }
+    return probeDuration(opts.filePath, { ffprobe: bins.ffprobe, execFileImpl: opts.execFile, signal: opts.signal })
+  } : null
+  const decision = await shouldSegmentFile({
+    bytes,
+    durationSec: opts.durationSec || 0,
+    uploadMaxBytes,
+    segmentSeconds,
+    autoSegment: settings.autoSegment !== false,
+    probe,
+  })
+  if (!decision.segment) {
+    return {
+      ok: true,
+      prepared: true,
+      whole: true,
+      duration: decision.durationSec || 0,
+      segments: [{ index: 1, start: 0, end: round3(decision.durationSec || 0), path: opts.filePath, whole: true }],
+    }
+  }
+  if (decision.missing) return { ok: false, error: FFMPEG_MISSING }
+  if (!bins) bins = await resolveBins()
+  if (!bins?.ok) return { ok: false, error: bins?.error || FFMPEG_MISSING }
+  const r = await runSegmented({
+    ...opts,
+    bins,
+    analyze: false,
+    durationSec: decision.durationSec || opts.durationSec || 0,
+    segmentSeconds,
+    overlapSeconds,
+    uploadMaxBytes,
+  })
+  if (!r.ok) return r
+  return {
+    ok: true,
+    prepared: true,
+    whole: false,
+    duration: r.duration || 0,
+    segments: (r.pieces || []).map((p, i) => ({ index: i + 1, start: p.start, end: p.end, path: p.path, file: p.file })),
   }
 }
 

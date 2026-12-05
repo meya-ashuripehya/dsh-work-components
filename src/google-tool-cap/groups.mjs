@@ -47,14 +47,14 @@ export function labelsFromRegistration(records) {
  * Counts unique non-MCP tools other than find_tools, and always reserves find_tools itself,
  * matching selectExposedTools (core + find_tools, then pins).
  */
-export function declarationRoom(schemas, { cap = VERTEX_FUNCTION_DECLARATIONS_CAP } = {}) {
+export function declarationRoom(schemas, { cap = VERTEX_FUNCTION_DECLARATIONS_CAP, isOwned } = {}) {
   const seen = new Set()
   let core = 0
   for (const tool of schemas || []) {
     const name = String(tool?.name || '').trim()
     if (!name || seen.has(name)) continue
     seen.add(name)
-    if (name === 'find_tools' || isMcpToolName(name)) continue
+    if (name === 'find_tools' || (isOwned ? isOwned(name) : isMcpToolName(name))) continue
     core++
   }
   const reserved = core + 1

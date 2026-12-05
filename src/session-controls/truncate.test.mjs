@@ -6,6 +6,33 @@ import test from 'node:test'
 import { writeSessionLog, readSessionLog } from './zstd-log.mjs'
 import { truncateSession, rewindTailTurn } from './ops.mjs'
 
+test('permanent retract deletes the suffix and consumed inbox without a backup or carrier', () => {
+  const home = mkdtempSync(join(tmpdir(), 'dsw-sc-delete-'))
+  process.env.DSH_HOME = home
+  const sessionId = 'delete-without-carrier'
+  const dir = join(home, 'sessions', 'proj', sessionId)
+  mkdirSync(dir, { recursive: true })
+  const path = join(dir, 'session.v4.jsonl.zstd')
+  const header = { id: sessionId, version: 4, cwd: 'C:/work', createdAt: 1 }
+  const events = [
+    event(0, 'session/title', { title: 'kept' }),
+    event(1, 'agent/inbox/spliced', { target: 'next-turn', start: 0, inserted: [{ content: [{ type: 'text', text: 'deleted secret' }] }] }),
+    event(2, 'turn/start', { turn: 1 }),
+    event(3, 'agent/inbox/spliced', { target: 'next-turn', start: 0, removedCount: 1, inserted: [] }),
+    event(4, 'user/message', { role: 'user', content: [{ type: 'text', text: 'deleted secret' }] }),
+    event(5, 'assistant/message', { message: { role: 'assistant', content: [{ type: 'text', text: 'deleted answer' }] } }),
+    event(6, 'turn/end', { turn: 1 }),
+  ]
+  writeSessionLog(path, header, events)
+  const result = truncateSession(sessionId, 4, { createBackup: false })
+  const reread = readSessionLog(path)
+  assert.deepEqual(reread.events, [events[0]])
+  assert.equal(JSON.stringify(reread).includes('deleted secret'), false)
+  assert.equal(JSON.stringify(reread).includes('已撤回'), false)
+  assert.equal(result.backup, null)
+  assert.equal(existsSync(join(home, 'repair-backups')), false)
+})
+
 function event(seq, type, data = {}) {
   return { seq, type, time: 1, data }
 }

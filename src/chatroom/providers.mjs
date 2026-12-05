@@ -144,7 +144,7 @@ export async function callSeat({ seat, prompt, llm, maxTokens, signal, onDelta, 
     if (cap > 0) req.maxTokens = cap
     if (seat.reasoningEffort) req.reasoningEffort = seat.reasoningEffort
     if (Array.isArray(tools) && tools.length) req.tools = tools
-    // Google / Vertex 拒绝数组形式的 items；其它服务商保持原工具对象引用。
+    // DeepSeek / Gemini / Vertex 都拒绝数组形式的 items（如 render_blocks 的 size）。
     const stream = llm.stream(sanitizeGoogleRequest(req))
     for await (const c of stream) {
       if (c.type === 'text-delta') { if (c.text) { state.text += c.text; onDelta?.(c.text) } }

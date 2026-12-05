@@ -4,16 +4,48 @@
  *
  * 与 google-tool-cap/wrap.mjs 同一套路：agent-loop 先 prepareCall（常常不带 tools），再用 prepared.stream 发全量
  * 工具，所以三条入口都要改写；尽量原地改 options.tools，保住 agent-loop 的 WeakSet 标记。
+ * DeepSeek 在 model.toolUpdate 开启时不发 options.tools，而发 toolHistory 折出来的声明。
+ * 只改 options.tools 时，全量清单仍会进请求。工具集变了，就把 toolHistory 收成同一份声明。
  *
  * 只装一次：本模块的状态放在 llm 对象上的 holder 里，插件热重载 / 开关切换只换 holder.deps，
  * 不叠包装层；deps 为空（功能关闭或已卸载）时原样透传。
  */
-import { injectHintIntoMessages, selectToolsForRole } from './policy.mjs'
+import { injectHintIntoMessages, selectToolsForRole, toolNameOf } from './policy.mjs'
 
 const WRAP_FLAG = '__dshImmersiveWrap'
 const HOLDER = '__dshImmersiveHolder'
 
-/** patch 里的字段（tools / messages）原地写回；options 被冻结（agent-loop 请求就是深冻结的）时改成拷贝并重新打标记。 */
+/**
+ * 把 toolHistory 收成这次请求真正要给模型的那份工具。
+ * projectToolUpdates 在 toolUpdate 开启且历史完整时，发送的是 history.tools 加上 updates[].additions，
+ * 不看 options.tools。updates 清空后，声明就只剩这份工具，开发者消息里的全量追加也不会再带上。
+ * 延迟加载的声明不带对应追加就激活不了，所以这里去掉 deferLoading，让它们立刻可用。
+ * 已经是这份工具且没有 updates 时返回原引用。不修改输入。
+ */
+export function narrowToolHistory(history, selected) {
+  if (!history || typeof history !== 'object' || !Array.isArray(history.tools)) return history
+  const tools = []
+  const seen = new Set()
+  for (const tool of selected || []) {
+    const name = toolNameOf(tool)
+    if (!name || seen.has(name)) continue
+    seen.add(name)
+    if (tool && typeof tool === 'object' && tool.deferLoading === true) {
+      const next = { ...tool }
+      delete next.deferLoading
+      tools.push(next)
+    } else {
+      tools.push(tool)
+    }
+  }
+  const updatesEmpty = !Array.isArray(history.updates) || history.updates.length === 0
+  if (updatesEmpty && history.tools.length === tools.length && history.tools.every((tool, i) => tool === tools[i])) {
+    return history
+  }
+  return { ...history, tools, updates: [] }
+}
+
+/** patch 里的字段（tools / messages / toolHistory）原地写回；options 被冻结（agent-loop 请求就是深冻结的）时改成拷贝并重新打标记。 */
 function applyPatch(options, patch, markAgentLoopRequest) {
   if (!Object.isFrozen(options)) {
     try {
@@ -52,6 +84,8 @@ export function rewriteOptions(options, deps) {
   const { tools, changed } = selectToolsForRole(role, options.tools, { keep: deps.keep?.(), direct, pins })
   const patch = {}
   if (changed) patch.tools = tools
+  const history = narrowToolHistory(options.toolHistory, tools)
+  if (history !== options.toolHistory) patch.toolHistory = history
   let hinted = false
   if (role === 'persona' && typeof deps.hint === 'function') {
     let text = ''
@@ -60,7 +94,7 @@ export function rewriteOptions(options, deps) {
     if (injected.changed) { patch.messages = injected.messages; hinted = true }
   }
   try { deps.onRewrite?.({ sessionId, role, before, after: tools.length, changed, hinted }) } catch { /* 诊断回调不能打断请求 */ }
-  if (!changed && !hinted) return options
+  if (!changed && !hinted && !patch.toolHistory) return options
   return applyPatch(options, patch, deps.markAgentLoopRequest)
 }
 

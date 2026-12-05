@@ -27,7 +27,7 @@ export const QQ_KEYS = [
   'qqEnabled', 'qqAppId', 'qqAppSecretRef', 'qqOwnerOpenId', 'qqAllowFrom',
   'qqGroupPolicy', 'qqGroupIds', 'qqGroupRequireMention',
   'qqAuthorizedIds', 'qqSeatId', 'qqPreset', 'qqChannelRoutes', 'qqRoutingMode',
-  'qqIncludeMetadataPrefix', 'qqMarkdownSupport', 'qqStreamEnabled', 'qqDebugTrace',
+  'qqIncludeMetadataPrefix', 'qqMarkdownSupport', 'qqStreamEnabled', 'qqDebugTrace', 'qqUseSystemProxy',
 ]
 
 export const QQ_LEGACY_KEYS = []
@@ -36,6 +36,7 @@ export const QQ_LEGACY_KEYS = []
 export function qqSchemaShape(z) {
   return {
     qqEnabled: z.boolean().default(false).description('启用 QQ 通道（默认关闭）。'),
+    qqUseSystemProxy: z.boolean().default(false).description('使用系统代理（默认关闭）。关闭时 QQ 官方令牌与 API 接口直连；开启时沿用宿主当前的系统代理配置。保存后重连 QQ。'),
     qqAppId: z.string().default('').description('QQ 开放平台机器人 AppId（非机密）。'),
     qqAppSecret: z.string().role('secret').default('').description('QQ 机器人 AppSecret；保存时写入宿主凭据引用，不写入本插件设置。'),
     qqAppSecretRef: z.string().default(DEFAULT_SECRET_REF).description('保存 AppSecret 的凭据引用名，默认 QQBOT_APP_SECRET。'),
@@ -245,6 +246,7 @@ export function createQQChannel(ctx, getConfig, options = {}) {
         channelRoutes: cfg.qqChannelRoutes,
         markdownSupport: cfg.qqMarkdownSupport === true,
         streamEnabled: cfg.qqStreamEnabled !== false,
+        useSystemProxy: cfg.qqUseSystemProxy === true,
         dmAllow,
         groupDiscover,
       })

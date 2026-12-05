@@ -1,8 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm, writeFile, truncate } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import vm from 'node:vm'
 import { Readable } from 'node:stream'
 import {
   ATTACH_MAX_BYTES, IMAGE_WINDOW, checkSize, oversizeNotice, kindOf, createAttachmentStore, planImageWindow, attachmentLine,
@@ -403,7 +405,7 @@ test('feature: desktop upload, over-limit notice, Telegram voice transcribed int
     const rej = await api('POST', `/chatroom/rooms/${room.id}/attachments/rejected`, { body: { name: '视频.mp4', bytes: 30 * 1024 * 1024 } })
     assert.match(rej.json.notice, /^附件「视频\.mp4」大小为 30\.0 MB/)
     const att = await api('GET', '/chatroom/attach')
-    assert.equal(att.json.key.ready, true); assert.equal(att.json.key.ref, 'GOOGLE_API_KEY'); assert.ok(!JSON.stringify(att.json).includes(GKEY))
+    assert.equal(att.json.key.ready, true); assert.equal(att.json.key.ref, 'GOOGLE_API_KEY'); assert.equal(att.json.chatroomEnabled, true); assert.ok(!JSON.stringify(att.json).includes(GKEY))
 
     await feat.telegramInbound(room.id, [{
       chatId: '-1001', fromId: '9000000001', fromName: 'Shiro', text: '',
@@ -425,4 +427,39 @@ test('feature: desktop upload, over-limit notice, Telegram voice transcribed int
 test('catalog never offers attachment tools to the finder', () => {
   const tools = { schemas: () => [{ name: 'view_attachment' }, { name: 'send_attachment' }, { name: 'read_attachment' }, { name: 'web_search', description: 'w', parameters: { type: 'object' } }] }
   assert.deepEqual(listCatalog(tools).map((t) => t.name), ['web_search'])
+})
+
+test('attach overview reports chatroomEnabled so a closed room does not look like a missing key', async () => {
+  const dir = await tmp()
+  const feat = createChatroomFeature(null, () => ({ chatroomEnabled: false }), { dir })
+  try {
+    let status = 0, json = null
+    const req = { method: 'GET', url: '/chatroom/attach', headers: {}, on() {} }
+    await feat.handleApi(req, { writeHead() {}, end() {}, on() {} }, '/chatroom/attach', { sendJson: (_r, s, b) => { status = s; json = b }, readBody: async () => '' })
+    assert.equal(status, 200)
+    assert.equal(json.chatroomEnabled, false)
+    assert.equal(json.key.ready, false)
+  } finally { feat.dispose?.(); await rm(dir, { recursive: true, force: true }) }
+})
+
+test('hidden chatroom settings page does not start the transcription probe', () => {
+  const src = readFileSync(new URL('../../lib/client.js', import.meta.url), 'utf8')
+  const a = src.indexOf('function mmDetailVisible(host)')
+  const b = src.indexOf('// ── 聊天室「工具」分组')
+  assert.ok(a >= 0 && b > a)
+  assert.match(src, /b\.chatroomEnabled !== false && s\.enabled !== false && s\.transcribe !== false && !k\.ready/)
+  assert.match(src, /mmWhenDetailShown\(host, function \(\) \{/)
+  const ctx = {}
+  vm.runInNewContext(src.slice(a, b) + '\nthis.api = { mmDetailVisible, mmWhenDetailShown };', ctx)
+  const hiddenView = { hidden: true, classList: { contains: (c) => c === 'mm-view' }, parentNode: null }
+  const host = { hidden: false, classList: { contains: () => false }, parentNode: hiddenView, closest() { return hiddenView } }
+  assert.equal(ctx.api.mmDetailVisible(host), false)
+  let started = 0
+  ctx.api.mmWhenDetailShown(host, () => { started += 1 })
+  assert.equal(started, 0)
+  const open = { hidden: false, classList: { contains: (c) => c === 'mm-view' }, parentNode: null }
+  const shown = { hidden: false, classList: { contains: () => false }, parentNode: open, closest() { return open } }
+  assert.equal(ctx.api.mmDetailVisible(shown), true)
+  ctx.api.mmWhenDetailShown(shown, () => { started += 1 })
+  assert.equal(started, 1)
 })

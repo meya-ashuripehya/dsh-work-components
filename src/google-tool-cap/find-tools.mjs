@@ -16,8 +16,8 @@ export const SESSION_FIND_TOOLS_NAME = 'find_tools'
 export const SESSION_FIND_TOOLS = {
   name: SESSION_FIND_TOOLS_NAME,
   description:
-    'Search the DSH tool catalog (including MCP servers) for tools that match a capability. ' +
-    'Use when none of your currently listed tools cover the task — especially specialized desktop UI, browser, or OS tools that may be hidden under the Google 512-tool cap. ' +
+    'Search this plugin tool catalog (including its MCP servers) for tools that match a capability. ' +
+    'Use when none of your currently listed tools cover the task — especially specialized desktop UI, browser, or OS tools that are loaded on demand for every model. ' +
     'Describe what you need in plain words. An exact service, MCP namespace, or tool-group name (case-insensitive, ignoring surrounding spaces) pins every enabled tool in that group. A scene query (browser/desktop/windows) pins that scene\'s preferServers suite. Any other query pins up to 3 tools. ' +
     'Pins that do not fit in the provider functionDeclarations cap are not added; the reply lists only tools actually pinned. ' +
     'Prefer calling find_tools before claiming a capability is unavailable.',
@@ -71,18 +71,33 @@ export function createSessionFindTools(deps) {
     if (!query) return { text: 'find_tools needs a non-empty query.', ok: false }
 
     const toolsSvc = deps.getTools?.()
-    const catalog = listCatalog(toolsSvc)
-    if (!catalog.length) {
-      return { text: 'Tool catalog is empty or unreadable.', ok: false, query }
-    }
-
+    const ownedNames = deps.getOwnedNames?.(exec.agent || callerSessionId(exec))
+    const isOwned = ownedNames ? (name) => ownedNames.has(name) : deps.isOwned
+    let raw = []
+    try { const s = toolsSvc?.schemas?.(exec.agent); if (Array.isArray(s)) raw = s } catch { raw = [] }
+    // 会话工具也必须可查找；聊天室目录会排除发送图片等会话专用工具，不能直接复用其排除表。
+    const catalog = isOwned ? raw.filter((t) => t.name !== SESSION_FIND_TOOLS_NAME && isOwned(t.name)).map((t) => ({ ...t, description: String(t.description || '').replace(/\s+/g, ' ').trim().slice(0, 200) })) : listCatalog(toolsSvc)
+    if (!catalog.length) return { text: 'Tool catalog is empty or unreadable.', ok: false, query }
     const sessionId = (deps.getSessionId?.(exec) ?? callerSessionId(exec)) || undefined
     const current = deps.pins.list(sessionId)
-    let raw = []
-    try { const s = toolsSvc?.schemas?.(); if (Array.isArray(s)) raw = s } catch { raw = [] }
-    const limit = declarationRoom(raw.length ? raw : catalog)
+    const limit = declarationRoom(raw.length ? raw : catalog, isOwned ? { isOwned } : {})
     const labels = typeof deps.groupLabels === 'function' ? deps.groupLabels() : (deps.groupLabels || [])
     const allow = typeof deps.allow === 'function' ? deps.allow : null
+
+    // 精确工具名直接钉选，避免选择器把明确指定的发送工具改选为 errand。
+    const exactTool = catalog.find((tool) => tool.name === query)
+    if (exactTool) {
+      let permitted = true
+      if (allow) {
+        try { permitted = allow(exactTool.name) !== false } catch { permitted = false }
+      }
+      return pinSelection({
+        tools: permitted ? [exactTool.name] : [],
+        reason: 'exact tool: ' + exactTool.name,
+        scenes: [],
+        denied: permitted ? [] : [exactTool.name],
+      })
+    }
 
     const exact = exactGroupMatch(query, catalog, { labels, allow })
     if (exact?.matched) {
@@ -118,7 +133,7 @@ export function createSessionFindTools(deps) {
       })
     }
 
-    const scenes = matchScenes(query, { current })
+    const scenes = matchScenes(query)
     const { catalog: annotated, hints } = annotateCatalog(catalog, scenes)
 
     // Scene hit → pin that scene's preferServers suite (still not an exact namespace match).

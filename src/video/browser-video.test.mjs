@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createBrowserVideo, allowedMediaUrl, readVideoPage } from './browser-video.mjs'
+import { createBrowserVideo, allowedMediaUrl, readVideoPage, douyinChromeStatus, DOUYIN_CHROME_REQUIRED } from './browser-video.mjs'
 import { findVideoLinks, shortVideoLink } from '../chatroom/video.mjs'
 import { createVideoTools } from './tools.mjs'
 import { videoSettings } from './index.mjs'
@@ -41,6 +41,38 @@ function browser({ size = DATA.length, data = DATA, redirect, error = false } = 
   return { calls, requests, downloader: createBrowserVideo({ call, fetchImpl }) }
 }
 
+test('douyin recognition requires a connected Chrome component and does not open a page otherwise', async () => {
+  const dir = await temp()
+  try {
+    const calls = []
+    const call = async (_tools, _server, name) => { calls.push(name); return { ok: false, missing: true } }
+    const off = createBrowserVideo({ getConfig: () => ({ chromeEnabled: false }), call, fetchImpl: async () => { throw new Error('must not fetch') } })
+    const blocked = await off.download(URL, dir, { maxBytes: 1000 })
+    assert.equal(blocked.ok, false)
+    assert.equal(blocked.error, DOUYIN_CHROME_REQUIRED)
+    const tiktok = await off.download('https://www.tiktok.com/@name/video/123456789', dir, { maxBytes: 1000 })
+    assert.match(tiktok.error, /请启用「工作组件 › Chrome」，TikTok/)
+    assert.deepEqual(calls, [])
+    const unregistered = createBrowserVideo({
+      getConfig: () => ({ chromeEnabled: true }),
+      getTools: () => ({ schemas: () => [{ name: 'mcp__chrome__take_snapshot' }] }),
+      call,
+    })
+    const again = await unregistered.download(URL, dir, { maxBytes: 1000 })
+    assert.equal(again.error, DOUYIN_CHROME_REQUIRED)
+    assert.deepEqual(calls, [])
+    const dropped = await createBrowserVideo({ getConfig: () => ({ chromeEnabled: true }), call }).download(URL, dir, { maxBytes: 1000 })
+    assert.equal(dropped.error, DOUYIN_CHROME_REQUIRED)
+    assert.deepEqual(calls, ['list_pages'])
+    assert.deepEqual(await readdir(dir), [])
+    assert.equal(douyinChromeStatus({ videoDouyin: false, chromeEnabled: false }).connected, null)
+    assert.equal(douyinChromeStatus({ chromeEnabled: false }).connected, false)
+    assert.equal(douyinChromeStatus({ chromeEnabled: true }, { schemas: () => [] }).connected, false)
+    assert.equal(douyinChromeStatus({ chromeEnabled: true }, { schemas: () => [{ name: 'mcp__chrome__list_pages' }] }).connected, true)
+    assert.equal(douyinChromeStatus({}).connected, null)
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
 test('browser downloader: real file bytes, referer, no cookies, early size rejection, redirect rejection, partial cleanup', async () => {
   const dir = await temp()
   try {
@@ -50,12 +82,45 @@ test('browser downloader: real file bytes, referer, no cookies, early size rejec
     assert.deepEqual(await readFile(r.path), DATA)
     assert.equal(b.requests[0].init.headers.referer, URL)
     assert.equal(b.requests[0].init.headers.cookie, undefined)
+    assert.equal(b.requests[0].init.dispatcher?.constructor?.name, 'Agent')
     assert.ok(!b.calls.some((c) => /ytdlp/.test(c.name)))
     await rm(r.path)
     for (const options of [{ size: 1001 }, { size: 0, data: Buffer.alloc(1001) }, { data: Buffer.from('this is an HTML error') }, { redirect: 'http://127.0.0.1/internal' }, { error: true }]) {
       const x = await browser(options).downloader.download(URL, dir, { maxBytes: 1000 })
       assert.equal(x.ok, false, JSON.stringify(options))
       assert.deepEqual(await readdir(dir), [])
+    }
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
+
+test('douyin download uses the plugin proxy only when its switch is on', async () => {
+  const dir = await temp()
+  try {
+    const call = async (_tools, _server, name) => {
+      if (name === 'list_pages') return { ok: true, text: `2: ${URL} [selected]` }
+      if (name === 'evaluate_script') return { ok: true, text: '```json\n' + JSON.stringify({ pageUrl: URL, url: MEDIA, userAgent: 'Chrome-test' }) + '\n```' }
+      return { ok: true }
+    }
+    const seen = []
+    const fetchImpl = async (_url, init) => {
+      seen.push(init?.dispatcher?.constructor?.name || '')
+      return new Response(DATA, { headers: { 'content-length': String(DATA.length), 'content-type': 'video/mp4' } })
+    }
+    const on = createBrowserVideo({ call, fetchImpl, getConfig: () => ({ videoDouyinProxy: true, proxy: 'http://127.0.0.1:7890' }) })
+    const ok = await on.download(URL, dir, { maxBytes: 1000 })
+    assert.equal(ok.ok, true)
+    assert.deepEqual(seen, ['ProxyAgent'])
+    seen.length = 0
+    const envOnly = createBrowserVideo({ call, fetchImpl, getConfig: () => ({ videoDouyinProxy: true, proxy: '' }) })
+    const saved = process.env.HTTPS_PROXY
+    process.env.HTTPS_PROXY = 'http://127.0.0.1:7891'
+    try {
+      const viaEnv = await envOnly.download(URL, dir, { maxBytes: 1000 })
+      assert.equal(viaEnv.ok, true)
+      assert.deepEqual(seen, ['ProxyAgent'])
+    } finally {
+      if (saved == null) delete process.env.HTTPS_PROXY
+      else process.env.HTTPS_PROXY = saved
     }
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
@@ -110,8 +175,10 @@ test('session tools: TikTok / Douyin use browser download and Gemini bytes, cach
     const describe = list.find((x) => x.name === 'describe_video')
     const watch = list.find((x) => x.name === 'watch_video')
     for (const url of [URL, 'https://www.tiktok.com/@name/video/123456789']) {
-      await describe.execute({ source: url })
-      await watch.execute({ source: url, question: '什么内容', start: '1', end: '5' })
+      const listed = await describe.execute({ source: url })
+      assert.equal(listed.catalog, true)
+      await describe.execute({ source: url, segment: 1 })
+      await watch.execute({ source: url, question: '什么内容', segment: 1, start: '1', end: '5' })
     }
     assert.equal(downloads.length, 2)
     assert.equal(downloads[0].opts.maxBytes, 4 * 1024 * 1024 * 1024)

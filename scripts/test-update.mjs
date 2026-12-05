@@ -3,9 +3,16 @@
  * 运行：node scripts/test-update.mjs
  */
 import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import {
   compareSemver,
+  gitDepsChanged,
   localDateKey,
+  npmEnv,
+  parkInstalledScope,
+  restoreInstalledScope,
   shouldAutoCheck,
   shouldPromptUpdate,
 } from '../src/updater.mjs'
@@ -79,6 +86,53 @@ ok('npm compare: current ahead of registry is not an update', () => {
 
 ok('npm compare: current behind registry is an update', () => {
   assert.equal(compareSemver('0.2.1', '0.2.2') < 0, true)
+})
+
+ok('gitDepsChanged: identical manifests skip install', () => {
+  const same = { lock: 'a', manifest: 'b' }
+  assert.equal(gitDepsChanged(same, { ...same }), false)
+  assert.equal(gitDepsChanged(same, { lock: 'a', manifest: 'c' }), true)
+  assert.equal(gitDepsChanged(same, { lock: null, manifest: 'b' }), true)
+  assert.equal(gitDepsChanged(null, same), true)
+})
+
+ok('park/restore puts the existing @deepseek-ai packages back over whatever npm wrote', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-upd-'))
+  try {
+    const kept = join(root, 'node_modules', '@deepseek-ai', 'dsh-tools')
+    mkdirSync(kept, { recursive: true })
+    writeFileSync(join(kept, 'package.json'), '{"name":"@deepseek-ai/dsh-tools","version":"host"}\n')
+    const park = parkInstalledScope(root)
+    assert.equal(park && park.includes('.updater-keep-'), true)
+    const replaced = join(root, 'node_modules', '@deepseek-ai', 'dsh-tools')
+    mkdirSync(replaced, { recursive: true })
+    writeFileSync(join(replaced, 'package.json'), '{"name":"@deepseek-ai/dsh-tools","version":"0.1.5-rc.2"}\n')
+    restoreInstalledScope(root, park)
+    assert.equal(JSON.parse(readFileSync(join(kept, 'package.json'), 'utf8')).version, 'host')
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+ok('npmEnv installs in the plugin directory and ignores a host prefix', () => {
+  const keys = ['npm_config_prefix', 'npm_config_global', 'INIT_CWD', 'PREFIX']
+  const prev = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
+  process.env.npm_config_prefix = 'C:\\Users\\10917\\.dsh\\profiles\\desktop'
+  process.env.npm_config_global = 'true'
+  process.env.INIT_CWD = 'C:\\Users\\10917\\.dsh\\profiles\\desktop'
+  process.env.PREFIX = 'C:\\somewhere'
+  try {
+    const env = npmEnv('S:\\TRIX\\dsh-workbench')
+    assert.equal(env.INIT_CWD, 'S:\\TRIX\\dsh-workbench')
+    assert.equal(env.npm_config_global, 'false')
+    assert.equal(Object.hasOwn(env, 'npm_config_prefix'), false)
+    assert.equal(Object.hasOwn(env, 'PREFIX'), false)
+  } finally {
+    for (const k of keys) {
+      if (prev[k] === undefined) delete process.env[k]
+      else process.env[k] = prev[k]
+    }
+  }
 })
 
 console.log(`update tests: ${passed} passed`)

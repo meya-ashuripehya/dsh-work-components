@@ -2,7 +2,7 @@
  * 「多模态」› 视频理解：默认开启。经 Google Gemini 观看视频。密钥只用本组件单独配置的 videoGeminiKey（见 ./key.mjs；
  * 只放在请求头，不进日志与返回值，状态里只给来源与末四位掩码）。哔哩哔哩所需的 yt-dlp 可在设置页按需下载（./ytdlp-install.mjs）。
  *   - 聊天室：每个视频（含 YouTube / 哔哩哔哩 / TikTok / 抖音链接）自动生成带时间戳的内容描述、watch_video、成员的「视频输入」（见 ../chatroom）。
- *   - 会话：启用后在子插件里注册 describe_video / watch_video（本机视频文件或公开链接），关闭时卸下。
+ *   - 会话：启用后在子插件里注册 describe_video / watch_video（本机视频文件或公开链接）与 describe_image（本机图片 → 文字），关闭时卸下。
  *     两个工具都不在 Telegram OPEN_TOOLS 中：会把本机文件上传给 Google，只有授权用户（所有者）触发的回合可用。
  * 旧版设置键 chatroomVideoEnabled / chatroomVideoModel（原在聊天室「附件与语音」中）仍会读取，并在启动时迁移到本组件的键。
  */
@@ -12,11 +12,14 @@ import { dataDir } from '../tools.mjs'
 import { VIDEO_MODEL } from '../chatroom/video.mjs'
 import { createYtdlp } from '../chatroom/ytdlp.mjs'
 import { createVideoTools } from './tools.mjs'
+import { createImageTools } from '../image/tools.mjs'
 import { videoKeyStatus } from './key.mjs'
 import { createYtdlpInstaller, ytdlpAsset } from './ytdlp-install.mjs'
 import { getAccessToken, removeServiceAccountFile, saveServiceAccountJson, readServiceAccountMeta, videoCredentialSource, videoVertexLocation } from './credential.mjs'
 import { checkBucketAccess, runCleanupSweep, validateBucketPrefix, videoBucketSettings } from './bucket.mjs'
 import { DEFAULT_DOWNLOAD_MAX_BYTES, DEFAULT_OVERLAP_SECONDS, DEFAULT_SEGMENT_SECONDS } from './segment.mjs'
+import { douyinChromeStatus } from './douyin.mjs'
+import { createDouyinTools } from './douyin-tools.mjs'
 
 const clampInt = (v, fallback, min, max) => {
   const n = Number(v)
@@ -26,7 +29,7 @@ const clampInt = (v, fallback, min, max) => {
 
 export { resolveVideoKey, videoKeyStatus, VIDEO_KEY_MISSING, VIDEO_KEY_SETTING } from './key.mjs'
 
-export const VIDEO_KEYS = ['videoEnabled', 'videoCredentialSource', 'videoGeminiKey', 'videoServiceAccountFile', 'videoVertexLocation', 'videoBucket', 'videoBucketPrefix', 'videoMaxHeight', 'videoBaseUrl', 'videoModel', 'videoAutoSegment', 'videoSegmentSeconds', 'videoSegmentOverlapSeconds', 'videoDownloadMaxMb', 'videoYoutube', 'videoBilibili', 'videoTiktok', 'videoDouyin', 'videoYtdlpPath']
+export const VIDEO_KEYS = ['videoEnabled', 'videoCredentialSource', 'videoGeminiKey', 'videoServiceAccountFile', 'videoVertexLocation', 'videoBucket', 'videoBucketPrefix', 'videoMaxHeight', 'videoBaseUrl', 'videoModel', 'videoAutoSegment', 'videoSegmentSeconds', 'videoSegmentOverlapSeconds', 'videoDownloadMaxMb', 'videoYoutube', 'videoBilibili', 'videoBilibiliProxy', 'videoTiktok', 'videoDouyin', 'videoDouyinProxy', 'videoYtdlpPath']
 export const LEGACY_VIDEO_KEYS = ['chatroomVideoEnabled', 'chatroomVideoModel']
 export { VIDEO_MODEL }
 
@@ -56,8 +59,10 @@ export function videoSettings(cfg) {
     model: model && (model !== VIDEO_MODEL || !legacyModel) ? model : (legacyModel || VIDEO_MODEL),
     youtube: c.videoYoutube !== false,
     bilibili: c.videoBilibili !== false,
+    bilibiliProxy: c.videoBilibiliProxy === true,
     tiktok: c.videoTiktok !== false,
     douyin: c.videoDouyin !== false,
+    douyinProxy: c.videoDouyinProxy === true,
     baseUrl: videoBaseUrl(c.videoBaseUrl),
     credentialSource: videoCredentialSource(c),
     vertexLocation: videoVertexLocation(c),
@@ -110,7 +115,7 @@ export function videosRoot(root) {
  * @param getConfig 当前插件设置
  * @param {{ getGemini: () => ({ resolveKey: () => Promise<{ key?: string, ref?: string, via?: string, seat?: string, problem?: string }>, fetch: () => Function } | null), ytdlp?, videosRoot?: () => string }} o
  */
-export function createVideoFeature(ctx, getConfig, { getGemini, browserVideo, ytdlp = createYtdlp(), installer = null, videosRoot: rootOf, dataRoot: dataRootOf, fetchImpl = fetch } = {}) {
+export function createVideoFeature(ctx, getConfig, { getGemini, browserVideo, douyin, ytdlp = createYtdlp(), installer = null, videosRoot: rootOf, dataRoot: dataRootOf, fetchImpl = fetch } = {}) {
   const log = ctx?.logger ?? console
   const state = { status: 'off', detail: '未启用', fork: null, gen: 0 }
   let disposed = false
@@ -160,15 +165,16 @@ export function createVideoFeature(ctx, getConfig, { getGemini, browserVideo, yt
         name: 'dsh-workbench-video',
         apply(sub) {
           sub.inject(['tools'], (toolCtx) => {
-            const tools = createVideoTools({
+            const deps = {
               getSettings: () => videoSettings(getConfig()),
               getConfig: () => getConfig() || {},
               getGemini,
               ytdlp,
               browserVideo,
+              douyin: douyin || browserVideo?.douyin,
               videosRoot: () => rootOf?.() || videosRoot(),
-            })
-            for (const tool of tools) toolCtx.tools.register(tool)
+            }
+            for (const tool of [...createVideoTools(deps), ...createImageTools(deps), ...createDouyinTools(deps)]) toolCtx.tools.register(tool)
           })
         },
       })
@@ -229,13 +235,13 @@ const crossSite = (req) => req?.headers?.['sec-fetch-site'] === 'cross-site'
  *   POST /video/bucket/check     → 检查存储桶读写删权限（探针写入后删除）
  * 密钥只给来源与末四位掩码，不给值。
  */
-export async function handleVideoApi(req, res, sub, { sendJson, readBody, getConfig, feature, applyPatch, dataRoot } = {}) {
+export async function handleVideoApi(req, res, sub, { sendJson, readBody, getConfig, feature, applyPatch, dataRoot, getTools } = {}) {
   const root = dataRoot || dataDir()
   if (sub === '/video/status' && req.method === 'GET') {
     const cfg = getConfig() || {}
     const s = videoSettings(cfg)
     const key = videoKeyStatus(cfg, { root })
-    return sendJson(res, 200, { ok: true, ...(feature?.state?.() || {}), settings: s, key, ytdlp: await ytdlpState(feature, cfg) })
+    return sendJson(res, 200, { ok: true, ...(feature?.state?.() || {}), settings: s, key, ytdlp: await ytdlpState(feature, cfg), douyinChrome: douyinChromeStatus(cfg, getTools?.()) })
   }
   if (sub === '/video/credential' && req.method === 'POST') {
     if (crossSite(req)) return sendJson(res, 403, { ok: false, error: 'cross-site request refused' })

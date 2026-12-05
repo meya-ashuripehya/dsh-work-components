@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.1
+
+- 修复长会话撤回后的输入框锁定：删除对应回合及后续内容，恢复同一会话，并重建客户端缓存。撤回和重新生成的内部占位消息不再进入模型上下文。
+- “前50轮测试”预设在最终请求组装时清除工具声明、工具更新与工作目录上下文；修复工具筛选后 deferLoading 缺失的问题。沉浸工具入口隐藏并默认关闭。
+- QQ 图片按实际内容识别类型，新增是否使用系统代理开关及脱敏媒体诊断；修复取消并发图片上传时 ReadableStream 已关闭导致宿主退出的问题。
+- 更新工具发现的归属与场景筛选、聊天室多模态处理、Telegram 文件预览、视频分段与下载，以及 Git 更新时的宿主依赖保留逻辑。
+- 新增相关回归测试。桌面经纪人清单仍是无哈希模板；正式发布流水线会使用该版本构建的 exe 填充校验值。
+
+
 ## 0.5.0
 
 Formal npm release on the `latest` tag. The unpublished `0.4.4` candidate is included here and was not published as its own version. Chinese notes: `docs/release/CHANGELOG-0.5.0.md`. The longer candidate write-up remains `docs/release/CHANGELOG-0.4.4.md`.

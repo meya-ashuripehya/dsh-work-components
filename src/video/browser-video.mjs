@@ -1,4 +1,4 @@
-/** TikTok / 抖音：复用 Chrome 组件的浏览器会话取媒体地址，流式下载；不使用 yt-dlp。 */
+/** TikTok：复用 Chrome 组件的浏览器会话取媒体地址，流式下载；抖音见 ./douyin.mjs。 */
 import { open, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -6,9 +6,13 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { fetch as httpFetch, ProxyAgent } from 'undici'
 import { callMcpTool, jsonOf } from '../connect-lib.mjs'
 import { shortVideoLink } from '../chatroom/video.mjs'
+import { allowedDouyinMediaUrl, createDouyin, DOUYIN_CHROME_REQUIRED, douyinChromeBlock, douyinChromeStatus } from './douyin.mjs'
+
+export { DOUYIN_CHROME_REQUIRED, douyinChromeBlock, douyinChromeStatus }
 
 // 序列化浏览器操作，兼容依赖“当前标签页”的旧版 Chrome MCP；下载不占此锁。
-export function createBrowserVideo({ getTools, getConfig = () => ({}), call = callMcpTool, fetchImpl = httpFetch, wait = delay, timeoutMs = 120000 } = {}) {
+export function createBrowserVideo({ getTools, getConfig = () => ({}), call = callMcpTool, fetchImpl = httpFetch, wait = delay, timeoutMs = 120000, douyin: douyinIn } = {}) {
+  const douyin = douyinIn || createDouyin({ getTools, getConfig, call, fetchImpl, wait, timeoutMs })
   let tail = Promise.resolve()
   const resolvedLinks = new Map()
   const invoke = async (name, args, timeout = 15000) => {
@@ -18,8 +22,17 @@ export function createBrowserVideo({ getTools, getConfig = () => ({}), call = ca
   }
   async function extract(link, signal) {
     signal?.throwIfAborted()
-    if (getConfig().chromeEnabled === false) throw new Error('请启用「工作组件 › Chrome」，TikTok / 抖音通过浏览器获取视频。')
-    let pages = (await invoke('list_pages', {})).text || ''
+    if (link.kind === 'douyin') throw new Error('internal: douyin must use douyin.download')
+    if (getConfig().chromeEnabled === false) {
+      throw new Error('请启用「工作组件 › Chrome」，TikTok 通过浏览器获取视频。')
+    }
+    let pages
+    try {
+      pages = (await invoke('list_pages', {})).text || ''
+    } catch (e) {
+      if (signal?.aborted || e?.name === 'AbortError') throw e
+      throw e
+    }
     const rows = [...pages.matchAll(/^\s*(\d+):\s+(https?:\/\/\S+)/gm)]
     const previousIds = new Set(rows.map((m) => m[1]))
     let page = rows.find((m) => {
@@ -27,7 +40,6 @@ export function createBrowserVideo({ getTools, getConfig = () => ({}), call = ca
       return p && p.kind === link.kind && (p.id === link.id || p.url === link.url || p.url === resolvedLinks.get(link.url))
     })
     if (!page) {
-      // 导航超时仍可能已创建页面：抖音实测需要继续等待页面初始化。
       try { await invoke('new_page', { url: link.url, background: false, timeout: 25000 }, 30000) } catch (e) {
         if (/请启用/.test(e.message)) throw e
       }
@@ -57,19 +69,20 @@ export function createBrowserVideo({ getTools, getConfig = () => ({}), call = ca
     } while (Date.now() < deadline)
     throw new Error(state?.blocked ? '页面要求登录或验证码：请在 Chrome 中完成后重新调用；不会自动绕过验证。' : '浏览器尚未取得可下载视频（可能仍在加载、视频受限或为图文作品）。请确认页面能播放后重试。')
   }
-  async function download(url, dir, { maxBytes, signal } = {}) {
+  async function download(url, dir, opts = {}) {
     const link = shortVideoLink(url)
     if (!link) return { ok: false, error: '不是受支持的 TikTok / 抖音视频链接。' }
+    if (link.kind === 'douyin') return douyin.download(url, dir, opts)
     let file, handle, dispatcher
     try {
-      const job = tail.then(() => extract(link, signal))
+      const job = tail.then(() => extract(link, opts.signal))
       tail = job.catch(() => {})
       const media = await job
-      signal?.throwIfAborted()
-      const proxy = link.kind === 'tiktok' ? String(getConfig().proxy || '').trim() : ''
+      opts.signal?.throwIfAborted()
+      const proxy = String(getConfig().proxy || '').trim()
       if (proxy) dispatcher = new ProxyAgent(proxy)
       const budget = AbortSignal.timeout(330000)
-      const downloadSignal = signal ? AbortSignal.any([signal, budget]) : budget
+      const downloadSignal = opts.signal ? AbortSignal.any([opts.signal, budget]) : budget
       let current = media.url, res
       for (let hop = 0; hop < 6; hop++) {
         if (!allowedMediaUrl(current, link.kind)) throw new Error('视频资源地址不属于受支持的平台 CDN。')
@@ -82,8 +95,8 @@ export function createBrowserVideo({ getTools, getConfig = () => ({}), call = ca
       }
       if (!res.ok) { await res.body?.cancel(); throw new Error(`视频下载被拒绝（HTTP ${res.status}），请刷新浏览器视频页面后重试。`) }
       const size = Number(res.headers.get('content-length')) || 0
-      const tooLarge = () => new Error(`视频超过 ${Math.floor(maxBytes / 1024 / 1024)} MB 上限，请压缩或截取后上传视频文件。`)
-      if (maxBytes > 0 && size > maxBytes) { await res.body?.cancel(); throw tooLarge() }
+      const tooLarge = () => new Error(`视频超过 ${Math.floor(opts.maxBytes / 1024 / 1024)} MB 上限，请压缩或截取后上传视频文件。`)
+      if (opts.maxBytes > 0 && size > opts.maxBytes) { await res.body?.cancel(); throw tooLarge() }
       const type = res.headers.get('content-type') || ''
       if (/text\/|json|mpegurl|dash\+xml/i.test(type)) { await res.body?.cancel(); throw new Error('取得的资源不是可上传的视频文件，请确认页面能播放后重试。') }
       file = join(dir, `${link.kind}-${media.id}-${randomUUID()}.mp4`)
@@ -92,7 +105,7 @@ export function createBrowserVideo({ getTools, getConfig = () => ({}), call = ca
       for await (const chunk of res.body) {
         bytes += chunk.length
         if (prefix.length < 16) prefix = Buffer.concat([prefix, Buffer.from(chunk)]).subarray(0, 16)
-        if (maxBytes > 0 && bytes > maxBytes) throw tooLarge()
+        if (opts.maxBytes > 0 && bytes > opts.maxBytes) throw tooLarge()
         let offset = 0
         while (offset < chunk.length) offset += (await handle.write(chunk, offset, chunk.length - offset)).bytesWritten
       }
@@ -100,34 +113,34 @@ export function createBrowserVideo({ getTools, getConfig = () => ({}), call = ca
       if (prefix.toString('ascii', 4, 8) !== 'ftyp') throw new Error('视频资源不是受支持的 MP4 文件，请下载后手动上传。')
       await handle.close(); handle = null
       await rename(file + '.part', file)
-      return { ok: true, path: file, bytes, title: media.title, duration: media.duration, canonicalUrl: media.referer }
+      return { ok: true, contentType: 'video', path: file, bytes, title: media.title, duration: media.duration, canonicalUrl: media.referer }
     } catch (e) {
-      return { ok: false, error: e?.name === 'AbortError' || signal?.aborted ? '视频获取已取消或超时。' : e.message }
+      return { ok: false, error: e?.name === 'AbortError' || opts.signal?.aborted ? '视频获取已取消或超时。' : e.message }
     } finally {
       await handle?.close().catch(() => {})
       if (file) await rm(file + '.part', { force: true }).catch(() => {})
       await dispatcher?.close().catch(() => {})
     }
   }
-  return { download }
+  return { download, douyin }
 }
 
 export function allowedMediaUrl(raw, kind) {
+  if (kind === 'douyin') return allowedDouyinMediaUrl(raw, 'video')
   try {
     const u = new URL(raw)
     if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return false
-    const hosts = kind === 'douyin' ? ['douyinvod.com', 'douyin.com', 'douyincdn.com', 'idouyinvod.com'] : ['tiktok.com', 'tiktokcdn.com', 'tiktokcdn-us.com', 'tiktokcdn-eu.com', 'tiktokv.com', 'tiktokv.us', 'byteoversea.com', 'ibytedtos.com', 'ibyteimg.com']
+    const hosts = ['tiktok.com', 'tiktokcdn.com', 'tiktokcdn-us.com', 'tiktokcdn-eu.com', 'tiktokv.com', 'tiktokv.us', 'byteoversea.com', 'ibytedtos.com', 'ibyteimg.com']
     return hosts.some((h) => u.hostname === h || u.hostname.endsWith('.' + h))
   } catch { return false }
 }
 
-/** 浏览器内执行，只返回当前作品的媒体信息；不读取或导出 Cookie。 */
+/** 浏览器内执行（TikTok）；抖音请用 douyin.mjs 的 readDouyinPage。 */
 export function readVideoPage() {
   const id = location.pathname.match(/\/(?:video|share\/video)\/(\d+)/)?.[1]
   const candidates = [...document.querySelectorAll('video')].map((v) => ({ v, r: v.getBoundingClientRect() })).filter(({ r }) => r.width > 0 && r.height > 0).sort((a, b) => b.r.width * b.r.height - a.r.width * a.r.height)
   let url = candidates.map(({ v }) => v.currentSrc || v.src).find((s) => /^https:\/\//.test(s) && !s.includes('douyinstatic.com'))
   let title = document.title, duration = candidates[0]?.v.duration
-  // TikTok 的 MSE/blob 播放器和抖音 SSR：从当前作品对应的结构化数据取直链。
   const walk = (node, depth = 0) => {
     if (!node || typeof node !== 'object' || depth > 35) return
     if (id && String(node.aweme_id || node.awemeId || node.id) === id && node.video) {

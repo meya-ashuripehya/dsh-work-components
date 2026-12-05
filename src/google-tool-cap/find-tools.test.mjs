@@ -16,6 +16,47 @@ function mockTools(entries) {
 }
 
 describe('find_tools scene suite expand', () => {
+  it('exact proactive tool names bypass the LLM instead of selecting errand', async () => {
+    const pins = createPinStore()
+    const tool = createSessionFindTools({
+      pins,
+      getLlm: () => ({ stream() { throw new Error('exact tool lookup must not invoke the selector') } }),
+      getFinder: () => ({ provider: 'test', model: 'test' }),
+      getTools: () => mockTools(['telegram_proactive_send', 'qq_proactive_send', 'errand'].map((name) => ({ name }))),
+      getSessionId: () => 'sender',
+    })
+    for (const name of ['telegram_proactive_send', 'qq_proactive_send']) {
+      const result = await tool.execute({ query: name })
+      assert.deepEqual(result.tools, [name])
+      assert.match(result.text, /exact tool:/)
+    }
+  })
+
+  it('exact tool lookup still honors permission denial', async () => {
+    const { result, pins } = await find(['telegram_proactive_send', 'errand'], {
+      query: 'telegram_proactive_send', allow: () => false,
+    })
+    assert.deepEqual(result.tools, [])
+    assert.deepEqual(result.denied, ['telegram_proactive_send'])
+    assert.deepEqual(pins.list('s'), [])
+  })
+
+  it('searches notification tools after Chrome was pinned without expanding Chrome again', async () => {
+    const pins = createPinStore()
+    const browser = ['mcp__chrome__click', 'mcp__chrome__navigate']
+    pins.add('notify', browser)
+    const catalog = [...browser, 'mcp__telegram__send_message', 'mcp__webhook__notify']
+    const { result } = await find(catalog, {
+      query: 'webhook notify user messenger bot qq telegram feishu wechat',
+      pins,
+      sessionId: 'notify',
+    })
+    assert.deepEqual(result.scenes, [])
+    assert.deepEqual([...result.tools].sort(), ['mcp__telegram__send_message', 'mcp__webhook__notify'])
+    assert.ok(!/scene suite expand/.test(result.text))
+    for (const name of browser) assert.ok(pins.list('notify').includes(name))
+  })
+
   it('browser chrome pins full chrome preferServers suite, not lexical top-3', async () => {
     const pins = createPinStore()
     const catalog = [
@@ -202,7 +243,7 @@ describe('find_tools exact group name', () => {
     assert.equal(result.tools.every((n) => pins.list('s').includes(n)), true)
     const exposed = selectExposedTools({
       tools: catalog,
-      provider: 'google-vertex',
+      provider: 'google-vertex', isOwned: (name) => name.startsWith('mcp__'),
       pins: pins.list('s'),
       findToolsSchema: { name: 'find_tools', description: 'find', parameters: { type: 'object', properties: {} } },
     })
@@ -233,7 +274,7 @@ describe('find_tools exact group name', () => {
     assert.ok(gamma.result.omitted.length > 0)
     const exposed = selectExposedTools({
       tools: catalog,
-      provider: 'google-vertex',
+      provider: 'google-vertex', isOwned: (name) => name.startsWith('mcp__'),
       pins: held,
       findToolsSchema: { name: 'find_tools', description: 'find', parameters: { type: 'object', properties: {} } },
     })

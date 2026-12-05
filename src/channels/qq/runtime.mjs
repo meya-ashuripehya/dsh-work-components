@@ -32,9 +32,12 @@ import { buildReplayEvent, notePendingDiscover, pendingInfoOfEvent } from '../..
 import { installQqLingChatOutbound } from './lingchat-segments.mjs'
 import { buildChannelMessage, channelMessageIsEmpty } from '../outbound-file.mjs'
 import { installQQSessionOriginLink } from './session-origin.mjs'
+import { installQQDirectNetwork } from './network.mjs'
+import { createQQMediaFetcher, installQQImageDiagnostics } from './media.mjs'
 
 installOwnerGate(harness.ReplyContextStore)
 installQQSessionOriginLink(harness.ReplyContextStore)
+installQQImageDiagnostics(harness.ChannelHarnessBridge)
 installPersonMemoryInject(harness.ChannelHarnessBridge)
 installAssistantMemoryWrite(harness.ReplyRouter)
 installProcessHide(harness.ReplyRouter)
@@ -288,6 +291,7 @@ export function startQQ(ctx, options) {
     channelRoutes = '',
     markdownSupport = false,
     streamEnabled = true,
+    useSystemProxy = false,
     dmAllow = null,
     groupDiscover = null,
   } = options
@@ -313,7 +317,8 @@ export function startQQ(ctx, options) {
     markdownSupport,
     streamEnabled,
   })
-  const adapter = installQqLingChatOutbound(new QQAdapter(qqConfig, { appSecret }), { gapMs: 350, enabled: true })
+  const mediaFetcher = createQQMediaFetcher({ useSystemProxy })
+  const adapter = installQqLingChatOutbound(new QQAdapter(qqConfig, { appSecret, secureFetch: mediaFetcher }), { gapMs: 350, enabled: true })
 
   const state = {
     startedAt: Date.now(),
@@ -395,6 +400,8 @@ export function startQQ(ctx, options) {
         name: 'channel-qq',
         inject: ['channels', 'tools', ...HOST_SERVICES],
         apply(c) {
+          const releaseNetwork = installQQDirectNetwork({ useSystemProxy })
+          c.effect?.(() => releaseNetwork)
           const gate = createOwnerGate({
             authorized: authorizedIds,
             getAgent: (sessionId) => { try { return c.agents?.get?.(sessionId) } catch { return undefined } },
@@ -436,6 +443,7 @@ export function startQQ(ctx, options) {
       state.disposed = true
       emitInboundLive = null
       try { await fork?.dispose?.() } catch { /* ignore */ }
+      await mediaFetcher.dispose()
     },
     emitInbound,
     replayPending,
