@@ -145,7 +145,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 ## 安装
 
-当前仓库版本为 **0.5.1**，已生成本地安装包 `dsh-work-components-0.5.1.tgz`。该版本尚未发布到 npm；从注册表安装时请以实际已发布版本为准。0.5.1 的改动见下文「更新日志」及 [CHANGELOG.md](./CHANGELOG.md)。
+当前版本为 **0.5.1**，可通过 npm 包 `dsh-work-components@0.5.1` 安装。0.5.1 的改动见下文「更新日志」及 [CHANGELOG.md](./CHANGELOG.md)。
 
 在 DSH Desktop 里让智能体用内置的 `plugin_manager` 安装 bundle（不要自己在 profile 目录里跑 npm / pnpm，`install_bundle` 会完成包安装和 bundle 选择）：
 
@@ -472,13 +472,13 @@ QQ 入站图片会保存为图片附件，并按文件内容与文件名识别�
 
 按版本从新到旧整理。最新改动见 [CHANGELOG.md](./CHANGELOG.md)；0.5.0 的中文全文保留在 [docs/release/CHANGELOG-0.5.0.md](./docs/release/CHANGELOG-0.5.0.md)。
 
-### 0.5.1（已打包，2026-12-04）
+### 0.5.1（正式版，2026-12-04）
 
 - 会话撤回：物理删除目标回合及之后的记录，不生成撤回占位或此次操作的备份；恢复同一会话并重建前端缓存，修复长会话撤回后输入框不可用。
 - 工具查找：修复工具筛选后的 `deferLoading` 异常，改进工具归属与场景筛选。
 - QQ：新增「使用系统代理」开关，默认直连；修复图片类型识别，以及取消并发图片上传时的宿主崩溃。
 - 其他：更新工具发现、Telegram 文件预览、视频分段与下载，以及 Git 更新时对已安装宿主依赖的保留逻辑。
-- 验证：273 项相关测试、串行全量检查和安装包校验通过；包含 60 轮对话后撤回并继续发送的回归测试。该版本尚未发布到 npm。
+- 验证：273 项相关测试、串行全量检查和安装包校验通过；包含 60 轮对话后撤回并继续发送的回归测试。正式包通过 GitHub Actions 校验后发布到 npm `latest`。
 
 ### 0.5.0（正式版，2026-11-26）
 
