@@ -81,6 +81,7 @@ import { trackPluginTools } from './google-tool-cap/ownership.mjs'
 import { createGoogleToolCapFeature, GOOGLE_TOOL_CAP_KEYS } from './google-tool-cap/index.mjs'
 import { labelsFromRegistration } from './google-tool-cap/groups.mjs'
 import { createGoogleSchemaGuard } from './google-schema/wrap.mjs'
+import { withHiddenFeatureDefaults } from './feature-policy.mjs'
 import { createStickersFeature, handleStickersApi } from './stickers/index.mjs'
 import { createCrossSessionFeature } from './channels/cross-session-feature.mjs'
 import { createProactiveSendFeature } from './channels/proactive-send.mjs'
@@ -386,7 +387,7 @@ export const SettingsSchema = z.object({
   googleToolCapFinderModel: z.string().default('').description('工具查找选择器使用的模型编号。留空兼容沿用聊天室工具选择器配置，未配置时使用 deepseek-flash。'),
   stickersEnabled: z.boolean().default(true).description('启用表情包工具：sticker_search / sticker_save / sticker_send。本地维护标签化图片库，发送时按普通图片出站。默认开启。关闭后卸下工具，已保存的表情包仍保留。'),
   stickersDefaultPackId: z.string().default('').description('导入/保存未指定包时使用的默认表情包 id；留空则使用名为「默认」的包。'),
-  immersiveEnabled: z.boolean().default(false).description('沉浸工具（默认关闭）：让纯对话预设的角色在不跳戏的前提下用上全部工具。前台角色在模型请求里只看到一把「门」（errand），不再看到工具清单；办事交给隐藏的后台助手会话（拿真正的工具，含你装的任何 MCP），结果当作一段普通的话还回去，由角色用自己的口吻转述。陌生人触发时只用后台助手的「访客」档，只放行 owner-gate 开放集合里的无副作用工具；改本机的事仍只给所有者。预设锁在会话上，本功能不改会话预设，是在请求层收敛工具。'),
+  immersiveEnabled: z.boolean().default(false).description('沉浸工具（开发中功能，默认关闭）：让纯对话预设的角色在不跳戏的前提下用上全部工具。前台角色在模型请求里只看到一把「门」（errand），不再看到工具清单；办事交给隐藏的后台助手会话（拿真正的工具，含你装的任何 MCP），结果当作一段普通的话还回去，由角色用自己的口吻转述。陌生人触发时只用后台助手的「访客」档，只放行 owner-gate 开放集合里的无副作用工具；改本机的事仍只给所有者。预设锁在会话上，本功能不改会话预设，是在请求层收敛工具。'),
   immersivePresets: z.string().default('qq-bare').description('沉浸前台预设：这些预设的会话只看到「门」，逗号/空格分隔。默认 qq-bare（纯对话）。'),
   immersiveHelperPreset: z.string().default('qq-tools-only').description('后台助手使用的预设（需带全套工具插件）。默认 qq-tools-only。助手会话在会话列表里可见：「后台助手（所有者）」「后台助手（访客）」。'),
   immersiveKeepTools: z.string().default('').description('前台角色除了「门」以外直接保留的工具名，逗号/空格分隔。留空 = 表情包两件套 sticker_search、sticker_send；填 none 表示一个都不留。依赖当前会话上下文的工具（如 group_memory）需要放在这里，后台助手拿不到会话上下文。'),
@@ -468,7 +469,7 @@ function pickLocalEnabled(from) {
 const EPHEMERAL_ENABLED_KEYS = ['gamebot-minecraftEnabled', 'gamebot-civilizationEnabled', 'gamebotEnabled']
 
 function withEphemeralEnabledOff(value) {
-  const out = { ...(value || {}) }
+  const out = withHiddenFeatureDefaults(value)
   for (const k of EPHEMERAL_ENABLED_KEYS) out[k] = false
   return out
 }

@@ -59,7 +59,7 @@ export const LEGACY_CHATROOM_KEYS = ['chatroomOrder', 'chatroomProxy', ...LEGACY
 
 export function chatroomSchemaShape(z) {
   return {
-    chatroomEnabled: z.boolean().default(false).description('（实验性，默认关闭，设置页暂不显示）启用聊天室：多个 AI 成员与您在同一房间协作讨论。默认关闭。关闭后停止进行中的发言，记录仍保留在数据目录 chatroom/。'),
+    chatroomEnabled: z.boolean().default(false).description('（开发中功能，默认关闭，设置页暂不显示）启用聊天室：多个 AI 成员与您在同一房间协作讨论。默认关闭。关闭后停止进行中的发言，记录仍保留在数据目录 chatroom/。'),
     chatroomUserName: z.string().default('').description('您在聊天室中的名字。留空时显示为「用户」。'),
     chatroomDefaultMain: z.string().default('').description('主答成员（从成员列表中选择，无默认值）。未选择时不可保存房间设置。加入第一位成员时自动设为该成员；该成员被删除后清空。消息中提到某位成员（@名字 或直接写名字，多位取最先出现的）时，该成员成为本任务的主答。'),
     chatroomTurnBudget: z.natural().min(1).max(100).default(10).description('每个任务所有 AI 合计的发言回合上限，默认 10。成员看不到该上限；用尽后暂停并提示您，回复「批准 +N」（或「批准」，追加 3 个回合）即可继续。'),
