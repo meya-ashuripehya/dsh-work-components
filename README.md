@@ -44,7 +44,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 组件依赖的运行时（uv + Python，或 Node.js）与各上游 MCP 包，都可以在设置页「下载安装」到插件数据目录的 `tools/`（见下文「数据目录」）。**新鲜安装时所有工作组件 MCP 与会话控制均默认关闭**（`*Enabled: false`），装好后在管理页逐个打开「启用」才会挂载对应 MCP。具体安装、桥接、端口与项目侧配置都在设置 UI 里完成，本 README 不重复操作步骤。
 
-已内嵌：GameBot（`src/components/gamebot/`，Minecraft 与文明 VI 不在设置页显示）。桌面经纪人 exe 不在 npm 包内。开发目录里已有 `broker/dist` 时直接使用；否则只能在设置页「下载安装」。仓库里的 `broker-manifest.json` 是无哈希模板，设置页下载会拒绝它。`publish.yml` 在同一个 tag 里编译 exe、写入哈希、上传 Release，再发布对应的 npm 包。本地构建需要 .NET SDK 8+（`npm run build:desktop`）。
+桌面经纪人 exe 不在 npm 包内。开发目录里已有 `broker/dist` 时直接使用；否则只能在设置页「下载安装」。仓库里的 `broker-manifest.json` 是无哈希模板，设置页下载会拒绝它。`publish.yml` 在同一个 tag 里编译 exe、写入哈希、上传 Release，再发布对应的 npm 包。本地构建需要 .NET SDK 8+（`npm run build:desktop`）。
 
 ### DeepSlate（Minecraft 结构渲染）
 
@@ -52,7 +52,6 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 - **准备**：`git clone https://github.com/Philogag/deepslate-mcp`，在目录内执行 `npm install` 与 `npm run build`（需 Node.js 20+，原生依赖 `gl` 需能在本机编译或下载预编译包）；在设置中填写「deepslate-mcp 目录」，或点击「安装」把本机已有的检出目录（设置中的目录或主目录 / 桌面 / 文档下的 `deepslate-mcp`）复制到 `tools/deepslate`（原目录保留，跳过 `.git`；目录留空时自动使用该副本），再打开「启用」。
 - **Mojang 资源**：材质来自您自己的 Minecraft `client.jar`（「client.jar 路径」，即 `DEEPSLATE_JAR_PATH`），或由上游首次运行时从 Mojang 下载并缓存在本机（「材质缓存目录」，即 `DEEPSLATE_CACHE_DIR`）。本插件从不打包或分发 Mojang 资源，使用须遵守 Minecraft EULA。
-- **聊天室**：只读渲染，不控制游戏，对所有成员开放（`OPEN_PREFIXES`），与 `mc_*` / `mcp__gamebot-*` 的场景限制无关；聊天室调用时宽高上限 1600 像素（上游允许 64–4096）。
 
 ### Termalin（SSH）
 
@@ -61,7 +60,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 - **本机模式**（默认）：运行 Termalin 应用自带的 stdio 服务器 `termalin-mcp`，所有套餐可用。先安装 Termalin（`winget install Termalin.Termalin`、Microsoft Store、scoop 或官网安装包），在应用「Settings → Security → Agent Access (MCP)」中允许需要的主机，并把「Connect an assistant」里显示的 `termalin-mcp` 路径填入设置 `termalinCommand`（留空时自动探测常见位置和 `PATH`）。实时终端类工具要求应用保持运行。
 - **托管模式**：连接 `https://termal.in/api/v1/mcp`，请求头为 `Authorization: Bearer tk_live_…`。API 密钥在 [termal.in/account](https://termal.in/account) 的「API keys & MCP」中创建，需 Pro 或试用；只能访问已注册 Connector 的服务器，每分钟约 60 次、单次约 90 秒。密钥按其他密钥的方式保存在本机设置中，界面与接口只返回掩码。
 - **不支持 OAuth**：`https://termal.in/mcp` 需要浏览器 OAuth 2.1 授权流程，插件内不支持；填写该地址会被拒绝，请改用 API 密钥端点。
-- **安全**：这些工具会在服务器上执行命令和读写文件，一律视为会更改电脑的工具。只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用；聊天室中只在所有者触发的回合可用。代码层按 `mcp__termalin__` 前缀强制拒绝，即使该工具被误加入开放清单也不会放行。
+- **安全**：这些工具会在服务器上执行命令和读写文件，一律视为会更改电脑的工具。只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用。代码层按 `mcp__termalin__` 前缀强制拒绝，即使该工具被误加入开放清单也不会放行。
 - 连接状态和已挂载的工具数量显示在组件详情页的连接行。
 
 ### KiCad（社区 KiCad MCP Pro）
@@ -81,7 +80,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 - **许可证**：服务器随 Autodesk Fusion 提供，按 Autodesk 的使用条款使用；本插件不包含其代码。
 - **启用**：在 Fusion 中打开「首选项 › 常规 › API」，勾选「Fusion MCP Server」，点「应用」。端口改过时在设置里填写完整地址。
 - **只读**：服务器没有只读模式，dsh-mcp-client 也不能按工具过滤。`fusion_mcp_read` 只读；`fusion_mcp_execute` / `fusion_mcp_update` 会修改设计。需要只读时请在对话中明确要求模型只用 `fusion_mcp_read`（仅为提示，不是强制）。
-- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__fusion__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝；聊天室中仅所有者触发的轮次可用。
+- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__fusion__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝。
 - 连接状态、当前配置和已挂载的工具数量显示在组件详情页的连接行。工具说明按上游英文原样传给模型。
 
 ### FreeCAD（社区 freecad-mcp）
@@ -91,7 +90,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 - **许可证**：MIT。
 - **FreeCAD 侧**：按上游 README 把 `addon/FreeCADMCP` 放进 FreeCAD 的 Mod 目录，重启 FreeCAD，切到「MCP Addon」工作台，点「Start RPC Server」（端口 9875）。
 - **设置**：启动命令、FreeCAD 主机（远程时传 `--host`，本机留空）、仅文字反馈（`--only-text-feedback`，不回传截图）、令牌（`FREECAD_MCP_TOKEN`，按密钥处理，不显示）。
-- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__freecad__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝；聊天室中仅所有者触发的轮次可用。
+- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__freecad__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝。
 - 连接状态、当前配置和已挂载的工具数量显示在组件详情页的连接行。工具说明按上游英文原样传给模型。
 
 ### MATLAB（官方 MATLAB MCP Server）
@@ -101,7 +100,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 - **许可证**：只能与 MATLAB 一起使用，并受 MathWorks 软件许可协议约束；不能多人共享同一服务器。
 - **安装**：从上游 GitHub Releases 下载 `matlab-mcp-server-windows-x64.exe`，在设置里填写其路径（或放进 PATH）。
 - **设置**：MATLAB 安装目录（`--matlab-root`）、初始工作文件夹（`--initial-working-folder`）、显示模式（`--matlab-display-mode`）、会话模式（`--matlab-session-mode`：auto / new / existing；existing 时只连接已共享的会话）、遥测（默认关闭，传 `--disable-telemetry=true`）。
-- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__matlab__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝；聊天室中仅所有者触发的轮次可用。
+- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__matlab__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝。
 - 连接状态、当前配置和已挂载的工具数量显示在组件详情页的连接行。工具说明按上游英文原样传给模型。
 
 ### ESP-IDF（Espressif 官方 MCP 服务器）
@@ -111,7 +110,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 - **许可证**：ESP-IDF 本身（Apache-2.0），由 Espressif 提供；本插件不包含其代码。
 - **前提**：用 EIM v0.8.1+ 安装 ESP-IDF v6.0 或更高版本，并安装 `mcp` 功能；设置里必须填写一个已存在的项目目录。
 - **说明**：工具可编译、烧录、监视设备。串口调试另见「串口」组件。
-- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__espidf__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝；聊天室中仅所有者触发的轮次可用。
+- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__espidf__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝。
 - 连接状态、当前配置和已挂载的工具数量显示在组件详情页的连接行。工具说明按上游英文原样传给模型。
 
 ### 串口（社区 serial-mcp-server）
@@ -120,7 +119,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 - **许可证**：MIT。
 - **设置**：启动命令、插件（`SERIAL_MCP_PLUGINS`，默认不加载；可填 `all` 或逗号分隔的名字）。工具名分隔符固定为 `_`（模型接口不接受带点的工具名），默认关闭追踪。
-- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__serial__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝；聊天室中仅所有者触发的轮次可用。
+- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__serial__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝。
 - 连接状态、当前配置和已挂载的工具数量显示在组件详情页的连接行。工具说明按上游英文原样传给模型。
 
 ### Rhino（官方 RhinoAI，或社区 rhinomcp）
@@ -131,7 +130,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 - **Rhino 8 兼容性**：官方 RhinoAI 支持 Rhino 8（Rhino 9 WIP 也可，设置里选版本）；社区 rhinomcp 面向 Rhino 8。Rhino 7 两者都不支持。
 - **官方**：在 Rhino 8 的 PackageManager 安装「Rhino-MCP-Platform」，运行命令 `MCPConnect` 查看路由程序命令；若不在 PATH，把完整命令填进设置。
 - **社区**：在 PackageManager 安装 rhinomcp 插件，在 Rhino 中运行 `mcpstart`；可在设置中关闭脚本执行（RunCommand / RhinoScript / C#）。
-- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__rhino__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝；聊天室中仅所有者触发的轮次可用。
+- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__rhino__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝。
 - 连接状态、当前配置和已挂载的工具数量显示在组件详情页的连接行。工具说明按上游英文原样传给模型。
 
 ### Altium（社区 eda-agent）
@@ -141,10 +140,12 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 - **许可证**：Apache-2.0。
 - **工具数量**：完整工具集约 450 个，会占用大量上下文。默认使用上游的 `EDA_AGENT_TOOLSET=minimal`（`tool_catalog` / `tool_invoke` 按需调用全部功能），需要时可在设置里改为 full。
 - **设置**：启动命令、工具集、仪表盘（默认关闭，`EDA_AGENT_DISABLE_DASHBOARD=1`）、界面自动化（可关闭）。需要 Altium Designer 正在运行。
-- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__altium__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝；聊天室中仅所有者触发的轮次可用。
+- **安全**：本组件的工具会修改设计、文件或设备，属于会更改电脑的工具。所有 `mcp__altium__` 工具都只有所有者（本机桌面端，或 Telegram 用户 ID 为所有者 ID 的消息）发起的任务可以使用，代码层按前缀强制拒绝。
 - 连接状态、当前配置和已挂载的工具数量显示在组件详情页的连接行。工具说明按上游英文原样传给模型。
 
 ## 安装
+
+当前仓库版本为 **0.5.1**，已生成本地安装包 `dsh-work-components-0.5.1.tgz`。该版本尚未发布到 npm；从注册表安装时请以实际已发布版本为准。0.5.1 的改动见下文「更新日志」及 [CHANGELOG.md](./CHANGELOG.md)。
 
 在 DSH Desktop 里让智能体用内置的 `plugin_manager` 安装 bundle（不要自己在 profile 目录里跑 npm / pnpm，`install_bundle` 会完成包安装和 bundle 选择）：
 
@@ -179,40 +180,16 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 GPT Image 2 生图（「多模态」分组，默认关闭）：在设置页填写 API Key、Base URL（默认 `https://api.openai.com/v1`）、模型（默认 `gpt-image-2`）与默认尺寸 / 质量并打开「启用」后，注册 `image_generate`（`POST {base}/images/generations`）与 `image_edit`（`POST {base}/images/edits`，multipart，1–16 张本地 png/jpg/webp 与可选 PNG 蒙版）。返回的 `b64_json` 或 `url` 图片保存到数据目录 `images/<YYYY-MM-DD>/`（上海时区），经 attachments 以图片块显示，并返回文件路径。「测试连接」只请求 `GET {base}/models`，不产生出图费用。API Key 为 secret 设置项，设置接口只返回掩码，错误信息中出现的 Key 会被打码。Telegram：两个工具都不在 `OPEN_TOOLS` 中，只有授权用户（所有者）触发的回合可用——`image_generate` 消耗付费额度，`image_edit` 会读取本机任意图片并上传到第三方。
 
-视频理解（「多模态」分组，默认开启）：经 Google Gemini 观看视频。设置项为「启用」「Gemini API 密钥」「模型」（默认 `gemini-3.8-flash`）「长视频自动分段」（默认开启）「每段时长」（默认 600 秒）「段间重叠」（默认 5 秒）「原始视频上限」（默认 4096 MB）「YouTube 链接」「哔哩哔哩链接」与「yt-dlp 路径」；组件卡片中的状态框显示密钥来源与末四位掩码、会话工具是否已挂载、自动分段、原始视频下载上限、正在使用的 yt-dlp 版本与来源。密钥只用本组件单独配置的 `videoGeminiKey`（输入框与其他密钥一致：已保存时留空并显示「已配置 ••••xxxx」，输入新值即替换，「清除」删除）（与「余额查询」各服务商密钥相同的做法：设置中按密钥保存、界面只显示掩码；不沿用聊天室转写密钥或成员凭据，也不读取环境变量），未填写时状态为「未配置密钥」；密钥只放在请求头中，不写入日志，也不经设置接口返回。聊天室语音转写与原生 Gemini 成员的「视频输入」仍用各自原来的密钥；访问 Gemini 时沿用聊天室的 Telegram 代理设置。
+视频理解（「多模态」分组，默认开启）：经 Google Gemini 观看视频。设置项为「启用」「Gemini API 密钥」「模型」（默认 `gemini-3.8-flash`）「长视频自动分段」（默认开启）「每段时长」（默认 600 秒）「段间重叠」（默认 5 秒）「原始视频上限」（默认 4096 MB）「YouTube 链接」「哔哩哔哩链接」与「yt-dlp 路径」；组件卡片中的状态框显示密钥来源与末四位掩码、会话工具是否已挂载、自动分段、原始视频下载上限、正在使用的 yt-dlp 版本与来源。密钥只用本组件单独配置的 `videoGeminiKey`（输入框与其他密钥一致：已保存时留空并显示「已配置 ••••xxxx」，输入新值即替换，「清除」删除）（密钥保存在组件设置中，不读取环境变量），未填写时状态为「未配置密钥」；密钥只放在请求头中，不写入日志，也不经设置接口返回。访问 Gemini 时沿用已配置的 Telegram 代理设置。
 
-- 聊天室：每个视频（本机上传、Telegram 群发送，以及消息中的 YouTube / 哔哩哔哩 / TikTok / 抖音链接）都会在后台生成带时间戳的中文内容描述，显示在消息的「视频 · 内容描述」卡片中并提供给所有成员；成员可调用 `watch_video` 就某一时间段提问；原生 Gemini 成员可在成员设置中开启「视频输入」，直接收到最新消息中的视频。本机上传与不超过 25 MB 的链接下载仍走附件；更大的链接下载按上面的自动分段处理，不会把整文件塞进 25 MB 附件。YouTube 仍走公开链接，不下载。
 - 会话工具：`describe_video`（整体描述）与 `watch_video`（按问题与时间段观看，相同问题在全部分段都成功时直接返回上次的回答）。参数可为本机视频文件的绝对路径（自动分段开启时原始文件默认不超过 4096 MB）、YouTube 公开链接（不下载、不分段，直接交给 Gemini）或哔哩哔哩 / TikTok / 抖音链接。长视频按时间切开后合并，每段的起止时间标在原视频时间轴上；模型给出的时间戳会加上该段起点。`watch_video` 带 start/end 时只切并上传覆盖该范围的片段。不超过 14 MB 的单段内联发送，更大的经 Gemini Files API 上传，48 小时内复用。上传分段仍守入口上限（会话 200 MB、哔哩哔哩 25 MB、服务账号未配置存储桶时 20 MB）。Telegram：两个工具都不在 `OPEN_TOOLS` 中，只有授权用户（所有者）触发的回合可用（会把本机文件上传给 Google）。
-- 哔哩哔哩（可选）：需要 [yt-dlp](https://github.com/yt-dlp/yt-dlp)（Unlicense，本插件不附带）。查找顺序：「yt-dlp 路径」设置 → `PATH` → 按需下载的副本。组件卡片的「下载 yt-dlp」（下载后变为「更新 / 重新下载 yt-dlp」）与棋类辅助引擎同一做法：只在设置页（本机，即所有者）点击时，从官方 GitHub 发布页取最新正式版中适合本平台的单文件程序（Windows `yt-dlp.exe`、macOS `yt-dlp_macos`、Linux `yt-dlp_linux` 等），用同一版本的 `SHA2-256SUMS` 校验 sha256（不符即删除），放到 `<数据目录>/bin/`，并记录版本；下载过程显示进度，完成后清除检测缓存。没有注册为 AI 工具。版本号先问 GitHub API（带 `User-Agent` 与 `Accept: application/vnd.github+json`）；API 失败时（常见：未登录请求每小时 60 次的上限在共用代理出口上用完，返回 403）改读 `github.com/yt-dlp/yt-dlp/releases/latest` 的跳转目标取版本号，程序与校验文件都从 `github.com/…/releases/download/<版本>/` 下载，sha256 校验照样强制。所有请求与其他下载一样走设置「下载代理」（留空时用环境变量 `HTTPS_PROXY` / `HTTP_PROXY`），失败时给出中文原因。棋类辅助引擎的下载同样改为走「下载代理」。视频下载到数据目录 `videos/<YYYY-MM-DD>/`（会话工具）。聊天室里不超过 25 MB 的下载仍存为房间附件；更大的文件移到数据目录 `videos/downloads/`，不整文件读入内存，也不放进 25 MB 附件库。自动分段开启时原始文件默认不超过 4096 MB，随后切成不超过 25 MB 的片段；关闭自动分段时单个不超过 25 MB。未检测到 yt-dlp 或下载失败时给出原因。
-- TikTok / 中国大陆抖音：默认开启，均直接使用「工作组件 › Chrome」的浏览器会话加载页面、提取当前作品的视频地址，再下载文件提交 Gemini，不经过 yt-dlp。支持视频长链接、TikTok 的 `vm` / `vt` / `/t/` 短链、`v.douyin.com` 短链和包含链接的分享文案。浏览器需已连接；可复用已打开的作品页，需要登录或验证码时在浏览器完成后重试。Cookie 不导出给 Gemini；仅上传视频文件。TikTok 文件下载沿用插件「下载代理」，抖音文件下载直连；页面加载使用 Chrome 自身网络设置。自动分段默认开启：原始文件默认不超过 4096 MB，流式落到磁盘后再分段。上传给 Gemini 的每一段仍不超过会话 200 MB、聊天室 25 MB；服务账号未配置存储桶时每一段不超过 20 MB，超限会继续缩短或降低分辨率，仍超限则停止且不上传。普通聊天室附件上限仍是 25 MB。分段文件和分析结果缓存在数据目录 `videos/segments/`，按原文件指纹、分段参数、模型和凭据哈希区分；缓存与日志不写密钥明文。需要本机 FFmpeg 与 ffprobe。图文、直播和 DRM 视频不在此路径的支持范围内。
-- 关闭「启用」后，上述功能全部停用：视频不再生成描述（卡片注明「视频理解未启用」），成员没有 `watch_video` 与视频输入，会话工具卸下；已保存的视频与描述保留。旧版设置键 `chatroomVideoEnabled` / `chatroomVideoModel`（原在聊天室「附件与语音」中）仍会读取，并在启动时迁移到本组件。
+- 哔哩哔哩（可选）：需要 [yt-dlp](https://github.com/yt-dlp/yt-dlp)（Unlicense，本插件不附带）。查找顺序：「yt-dlp 路径」设置 → `PATH` → 按需下载的副本。组件卡片的「下载 yt-dlp」（下载后变为「更新 / 重新下载 yt-dlp」）与棋类辅助引擎同一做法：只在设置页（本机，即所有者）点击时，从官方 GitHub 发布页取最新正式版中适合本平台的单文件程序（Windows `yt-dlp.exe`、macOS `yt-dlp_macos`、Linux `yt-dlp_linux` 等），用同一版本的 `SHA2-256SUMS` 校验 sha256（不符即删除），放到 `<数据目录>/bin/`，并记录版本；下载过程显示进度，完成后清除检测缓存。没有注册为 AI 工具。版本号先问 GitHub API（带 `User-Agent` 与 `Accept: application/vnd.github+json`）；API 失败时（常见：未登录请求每小时 60 次的上限在共用代理出口上用完，返回 403）改读 `github.com/yt-dlp/yt-dlp/releases/latest` 的跳转目标取版本号，程序与校验文件都从 `github.com/…/releases/download/<版本>/` 下载，sha256 校验照样强制。所有请求与其他下载一样走设置「下载代理」（留空时用环境变量 `HTTPS_PROXY` / `HTTP_PROXY`），失败时给出中文原因。棋类辅助引擎的下载同样改为走「下载代理」。视频下载到数据目录 `videos/<YYYY-MM-DD>/`（会话工具）。自动分段开启时原始文件默认不超过 4096 MB，随后切成不超过 25 MB 的片段；关闭自动分段时单个不超过 25 MB。未检测到 yt-dlp 或下载失败时给出原因。
+- TikTok / 中国大陆抖音：默认开启，均直接使用「工作组件 › Chrome」的浏览器会话加载页面、提取当前作品的视频地址，再下载文件提交 Gemini，不经过 yt-dlp。支持视频长链接、TikTok 的 `vm` / `vt` / `/t/` 短链、`v.douyin.com` 短链和包含链接的分享文案。浏览器需已连接；可复用已打开的作品页，需要登录或验证码时在浏览器完成后重试。Cookie 不导出给 Gemini；仅上传视频文件。TikTok 文件下载沿用插件「下载代理」，抖音文件下载直连；页面加载使用 Chrome 自身网络设置。自动分段默认开启：原始文件默认不超过 4096 MB，流式落到磁盘后再分段。上传给 Gemini 的每一段仍不超过会话 200 MB；服务账号未配置存储桶时每一段不超过 20 MB，超限会继续缩短或降低分辨率，仍超限则停止且不上传。分段文件和分析结果缓存在数据目录 `videos/segments/`，按原文件指纹、分段参数、模型和凭据哈希区分；缓存与日志不写密钥明文。需要本机 FFmpeg 与 ffprobe。图文、直播和 DRM 视频不在此路径的支持范围内。
+- 关闭「启用」后，上述功能全部停用：视频不再生成描述（卡片注明「视频理解未启用」），会话工具卸下；已保存的视频与描述保留。
 
 日历（默认开启）：`calendar_show`、`calendar_event_save`、`calendar_event_delete`。公历、农历、节气和中国法定节假日（含调休）由 `lunar-javascript` 离线计算，「今天」按 Asia/Shanghai。日程写在数据目录 `calendar/events.json`，不放进设置。天气预报来自 [Open-Meteo](https://open-meteo.com/)（CC BY 4.0），填写设置项「天气城市」后按接口能提供的最长天数查询，不使用高德 Key，请求沿用当前进程的代理。未填城市时历法与日程仍然可用。聊天卡片和设置页「日历」共用同一块月历，每种天气有一枚动态小图标。发到 Telegram 时，`calendar_show` 的卡片另成一条 HTML 月历（天气用对应表情），模型的文字回复仍走原通道。
 
 牌类（默认关闭）：`card_open`、`card_look`、`card_play`、`card_close`、`card_reset`。可打二十一点、勒杜克扑克、限注德州扑克、UNO（2 至 10 人）和斗地主。规则源是 [RLCard](https://github.com/datamllab/rlcard)（MIT，钉死提交），在设置页下载到数据目录，不随本插件分发，也不运行它的对局或智能体。牌桌在对话右侧；发到 Telegram 时每一步用新图片替换上一张。对手的暗牌在公开前不会出现在工具结果或图片里。
-
-### 模型的图片与视频输入
-
-模型能否收到图片，取决于 DSH 模型配置中声明的输入模态。须在 `cordis.patch.yml` 的 `llm-pi-ai` → `providers` → 对应服务商的 `models` 中，为该模型声明 `input: [text, image]`（也可用服务商级的 `defaultInput` 统一声明）；未声明时按纯文本模型处理，图片改为文字：聊天室由能识图的成员生成图片描述，其他场景由 Vision Router 插件把图片替换为文字说明。修改后需重新加载 DSH。示例：
-
-```yaml
-- id: llm-pi-ai
-  name: "@deepseek-ai/dsh-llm-pi-ai"
-  config:
-    providers:
-      gpt:
-        apiKeyEnv: GPT_API_KEY
-        api: openai-responses
-        baseURL: https://api.example.com/v1
-        models:
-          - id: gpt-6.1-sol
-            name: gpt-6.1-sol
-            input:
-              - text
-              - image
-```
-
-视频不受 `input` 声明影响：DSH 不向模型转发视频，所有视频均经「多模态 › 视频理解」组件（Google Gemini）处理。其他成员看到内容描述并可调用 `watch_video`；原生 Gemini 成员开启「视频输入」后直接观看。
 
 ## 实装截图
 
@@ -229,7 +206,7 @@ DSH 设置里的「工作组件」页：首页是功能列表（按分组），�
 | 工作组件 | Office / Blender / Unity / Figma / Photoshop / Chrome / Godot / Windows / Notion / Gmail / Cloudflare / Cloudflare Docs / GitHub / ComfyUI / Termalin / KiCad / Fusion / FreeCAD / MATLAB / ESP-IDF / 串口 / Rhino / Altium / FFmpeg / Obsidian / REA 逆向分析 / DeepSlate / Cursor / Ghidra / ILSpy（仓库自带，标题旁不另挂徽标） | 已连接 / 已启用 / 未启用 / 未安装 / 出错 / 安装中… | 运行与连接说明、下载安装 / 卸载、「启用」、组件专属配置 |
 | 本地兼容 | `local-components/<id>/` 下的用户模块（徽标「本地」；可用 env `DSH_WORKBENCH_LOCAL_COMPONENTS_DIR`） | 同上 | 与仓库自带同接口；详情页「启用」；管理页复制 PR 清单 / 打开 Compare（**不**自动 commit / push / `gh pr create`） |
 | 通道 | Telegram（徽标「已验证」，**默认关闭**） | 未启动 / 正在连接 / 已连接 / 未连接 / 出错 | 卡片内完成全部设置：启用、机器人令牌（存宿主凭据）、网络代理、所有者 / 允许的用户 ID、新会话预设、新消息插队；连接行显示实时说明或最近一条错误 |
-| 游戏 | 棋类 / 牌类 | 未启用 / 已启用 | 由当前会话里的 AI 应着。Minecraft 与文明 VI 的实现仍在仓库中，设置页不显示 |
+| 游戏 | 棋类 / 牌类 | 未启用 / 已启用 | 由当前会话里的 AI 应着 |
 | 游戏 | 牌类 | 未启用 / 已启用 | `card_open` 等；右侧牌桌；RLCard 在设置页按需下载，每种牌单独核对规则，不随包分发 |
 | 通用 | 桌面控制 / 会话控制 / uv / Node.js / 下载代理 | 已连接 / 可用 / 未安装 / 已设置… | 桌面控制随插件提供，打开「启用」即可；其余为会话能力、运行时与代理 |
 | 基础工具 | 添加工作组件 | 提示词工具 | Token 声明 + 可复制 AI 提示词：写成**本地**模块（不装进 `tools/`）。选型**功能最全优先**；应补可配置/必填参数（中文 label）；本地阶段 `keys` + `launch`/`spec` 硬编码默认，拟议 schema 写注释；自定义键未进 schema 前不持久化。模块就位后重启 DSH，再在设置页下载安装。 |
@@ -335,23 +312,29 @@ npm run build:desktop  # dotnet publish 到 broker/dist。不进 git，也不进
 
 关闭后，新入站消息仅向模型传递正文和附件：Telegram 不再附加 `[channel=… sender=… message=…]`，QQ 不再附加 `[OpenID 昵称]`。适合不希望身份前缀打断角色扮演的会话。内部仍用真实用户 ID 做权限判断、会话分流和回复路由。此开关不移除用户主动写在正文里的 ID，也不改写历史消息；其他独立功能的提示词注入仍由各自设置控制。保存后通道按现有配置同步机制重新连接。
 
+### QQ 网络与图片
+
+在「设置 → 工作组件 → 通道 → QQ」中，「使用系统代理」（`qqUseSystemProxy`）默认关闭：QQ 官方令牌与 API 请求直连；开启后沿用宿主当前的代理配置。保存后自动重连 QQ。若出现获取 `access_token` 时 `fetch failed` / `ECONNRESET`，可结合当前网络环境调整此项。该开关与插件的「下载代理」分别控制。
+
+QQ 入站图片会保存为图片附件，并按文件内容与文件名识别类型，供支持图片输入的模型使用。仅收到 `[image: 文件名]` 文字不等于模型已获得图片；需同时检查附件下载是否成功及所选模型是否支持图片输入。0.5.1 同时修复了取消并发图片上传时可能导致宿主退出的问题。
+
 ## 会话控制（通用）
 
-内置于本插件，不单独装包。面向官方 Harness **0.2.0-rc.2** 会话日志。
+内置于本插件，不单独装包。当前宿主版本声明为 **0.2.2-rc.5**，处理 v4 会话日志。
 
 ### 功能
 
 | 功能 | 入口 | 行为 |
 |------|------|------|
-| **撤回** | 用户消息下方操作行的「撤回」（设置 → 工作组件 → 通用 → 会话控制 可关） | 先把当前页正在看的会话恢复到内存，再追加一条 `surfaceOp: replace`，当前页收起该回合及之后的内容。恢复失败时才备份并物理截断磁盘日志，并由页面重新同步。 |
+| **撤回** | 用户消息下方操作行的「撤回」（设置 → 工作组件 → 通用 → 会话控制 可关） | 停止当前回合并释放会话，从磁盘日志中删除该回合及之后的记录，再恢复同一会话并重建前端缓存。不追加撤回占位消息，不为此次撤回创建备份。 |
 | **重试** | 助手操作行的「重试」（复制与分支之间） | 先恢复会话，再保留这条用户消息，用 `surfaceOp: replace` 收起它后面的回复，然后 `followup` 同一条内容。新回复直接流在原问题下面。恢复失败时不改磁盘日志。 |
 | **熔断** | 输入框「暂停」按钮（随时可用，含思考中）；或自动阈值 | 暂停只调用 `agent.cancel({ kind: 'user' }, { keepInbox: true })`。自动熔断在同一取消之后，等回合停写，再按撤回把失败尾轮从磁盘截掉。 |
 | **采样** | 输入栏模型选择左侧的「采样」（不依赖上面的实验开关） | 按会话保存 temperature（0 到 2）和 top_p（大于 0 到 1），使用带数值显示的范围滑块，各自可选“使用默认”（不写入）。仅当前模型为 DeepSeek 且使用官方连接（`deepseek-official` / `deepseek-account`）时可用。切换其他模型禁用按钮、关闭弹窗；后端按请求模型再次过滤。已有同名字段保留原值。 |
 
 ### 使用注意
 
-1. 只打开着、还没在内存里的会话，会先按官方 `sessionController` 恢复，再在当前页收起内容。撤回收起该回合及之后的全部对话；重试留下原问题，收起原回复并立刻重新生成。页面不用退出再进。恢复失败时，撤回仍截断磁盘并由当前页重新同步；重试不先删日志。
-2. 备份目录：`~/.dsh/repair-backups/workbench-session-controls-<时间戳>/`。
+1. 撤回会实际删除所选回合及之后的记录，无法通过此次操作的备份恢复。插件会清理相关派生缓存，恢复同一会话 ID，并拦截重写期间的临时移除通知，避免输入框被永久标为“会话不可用”。若恢复失败，界面会提示重新打开会话。
+2. 重试保留原问题，收起原回复后重新生成；它与撤回的物理删除路径不同。撤回和重新生成的内部占位消息不会传给模型。
 3. 聊天内自动使用当前会话 `sessionId`，无需粘贴；设置页仍可调自动熔断阈值。
 4. 自动熔断阈值在设置页「会话控制」中调整。
 5. 主开关 `sessionControlsEnabled` 经 `/settings` 保存。有 DSH 设置服务时写入该服务；Desktop 无设置服务时写入数据目录的 `settings.json`（可用 `DSH_WORKBENCH_SETTINGS_FILE` 覆盖路径）。启用后聊天内撤回/重试/暂停会立即出现，无需重启。
@@ -360,6 +343,7 @@ npm run build:desktop  # dotnet publish 到 broker/dist。不进 git，也不进
 
 - `GET /dsh-workbench/api/session/turns?sessionId=`
 - `POST /dsh-workbench/api/session/retract` `{ sessionId, userMessageSeq? , messageId? }`
+- `POST /dsh-workbench/api/session/restore` `{ sessionId }`（恢复现有会话，不发送新消息）
 - `POST /dsh-workbench/api/session/regenerate` `{ sessionId, userMessageSeq?, messageId? }`
 - `POST /dsh-workbench/api/session/cancel` `{ sessionId, reason? }`
 - `GET /dsh-workbench/api/session/notices`
@@ -373,7 +357,7 @@ npm run build:desktop  # dotnet publish 到 broker/dist。不进 git，也不进
 「通道」分组的 Telegram 卡片把机器人私聊和已允许的群聊接到 DSH 会话，功能与独立插件 `dsh-telegram-temp` 相同（文字、图片、流式回复，以及多模态工具结果图片转发）。地图标点卡片改为 Telegram 原生命置（`sendVenue`，坐标由 GCJ-02 转为 WGS-84），不发送静态地图图片。
 
 - **默认关闭**；关闭时不加载任何通道代码。打开「启用」后才动态加载 `lib/channel-telegram.mjs`，在本插件 ctx 下挂一个 fork（channel-core → channel-harness → Telegram 适配器）；关闭开关或插件卸载时随 fork 一起清理（`ctx.effect`）。不直接写会话日志：入站经宿主 `agents` 服务进入会话。
-- **令牌**写进宿主凭据（主机器人默认引用名 `TELEGRAM_BOT_TOKEN`，与 `dsh-telegram-temp` 共用，切换时无需重新填写），不写入本插件设置；`GET /settings` 只回传占位值。卡片下方可以再加机器人（实验性，未验证，不建议使用；功能仍在开发中）：每个机器人单独的令牌、账号标识和预设，各自长轮询。同一个令牌不能给两个机器人或聊天室接收机器人用。
+- **令牌**写进宿主凭据（主机器人默认引用名 `TELEGRAM_BOT_TOKEN`，与 `dsh-telegram-temp` 共用，切换时无需重新填写），不写入本插件设置；`GET /settings` 只回传占位值。卡片下方可以再加机器人（实验性，未验证，不建议使用；功能仍在开发中）：每个机器人单独的令牌、账号标识和预设，各自长轮询。同一个令牌不能给两个机器人用。
 - **会话**按「通道 + 账号 + 聊天」分开。主机器人仍是账号 `main`，原有私聊和群会话不变。你和另一个机器人的私聊是另一条 DSH 会话，并用那个机器人自己的预设；改预设只影响之后新建的会话，已绑定的要在该会话里 `/new`。
 - **会话绑定与访问策略**沿用 `~/.dsh/dsh-channels`（`bindings.json`、`storage/access/policy/v1/telegram/<账号>`）。卡片填写了所有者用户 ID 时，启动时按卡片给每个正在连接的机器人写入同一份访问策略：私聊白名单为所有者 + 允许的用户；群聊按「群聊 / 群 ID / 群内需要 @ / 群内发言人」写入（默认关闭）。留空所有者则不改已保存的策略。机器人不能自己进群，须由成员添加；默认隐私模式下 Telegram 只推送 @、回复和命令。
 - **代理**：卡片填写的 HTTP 代理只用于访问 `api.telegram.org`；留空沿用宿主与环境变量。
@@ -383,30 +367,6 @@ npm run build:desktop  # dotnet publish 到 broker/dist。不进 git，也不进
 - **补丁随仓库走**：`vendor/wsz987/<包>` 是 npm 0.5.1 打上 `vendor/wsz987/patches/*.patch` 之后的副本，构建时把 `@wsz987/channel-{core,harness,telegram}` 解析到这里并打包进 `lib/channel-telegram.mjs`，不依赖 postinstall，`npm install` 不会冲掉补丁。依赖版本在 devDependencies 里精确锁定（`.npmrc` 设 `legacy-peer-deps=true`，因为 DSH 各包 rc.2 / rc.3 的 peer 声明互相冲突）。
 
 从 `dsh-telegram-temp` 切换：在卡片填好设置并打开「启用」（此时显示接管说明，不会轮询）→ 退出 DSH Desktop → `"%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd" plugin --profile desktop remove dsh-telegram-temp` → 重新打开 DSH。
-
-## 多 AI 聊天室（实验性）
-
-默认关闭，且不在设置页显示（见更新日志 0.4.0-beta.1 / 0.4.0）。用户的每条新消息开启一个任务：先由主答发言，其余成员依次补充或跳过。
-
-### 上下文与滚动摘要
-
-成员每次调用看到的提示词顺序为：**房间规则 → 一条总摘要（若有）→ 最近可见窗口**。默认窗口约 24 条（设置项「上下文窗口（条）」，原「历史条数上限」），不再另设互相打架的历史条数旋钮。
-
-- **自动压缩**：估计上下文（字符数/4）达到「自动压缩阈值」（默认 200000 tokens）时，用独立的摘要小模型把窗口之外的较早消息折进总摘要；被覆盖的消息仍留在 `messages.jsonl` 与界面中，但对 AI 隐藏（`contextHidden` / `untilSeq`）。
-- **手动压缩**：房间栏「压缩上下文」。未配置摘要服务商与模型时提示「未配置摘要模型」，自动压缩也会跳过。
-- **`/compact` 命令**：在聊天室输入框或已绑定的 Telegram 群中发送 `/compact`（群里也可写 `/compact@机器人名`），效果与「压缩上下文」相同，仅所有者可用。命令不带参数，带参数时只提示「用法：/compact（不带参数）」。命令本身不写入房间记录、不开始 AI 回合；结果（压缩了多少条、未配置摘要模型、压缩进行中、失败）只显示为一行系统提示，AI 看不到（Telegram 发起时同时回到群里）。压缩生成的总摘要照常进入成员的提示词。
-- **摘要模型**：设置项「摘要服务商」「摘要模型」（经 DSH 服务商层，密钥由 DSH 保管）。与成员所用模型分开配置。
-- **并发与失败**：同一房间同时只跑一次压缩；失败时保留原窗口并硬截断到窗口上限，房间中留一行提示。
-- **本阶段不做**：多段摘要、jsonl 抽稀、回合内完整工具结果改写、界面历史分页与上下文压缩联动。
-
-
-### 点名主答
-
-- 用户消息（本机面板或 Telegram 群）中提到某位成员时，该成员成为**本任务**的主答，优先于「默认主答」；下一条未点名的消息恢复默认主答。可以写 `@名字`，也可以直接写名字。
-- 可识别的名字：成员名称、成员编号、别名，以及所用 DSH 预设的编号和显示名称；不区分大小写。英文名字前后不能紧挨英文字母或数字（例如 `Claudette` 不算点名 Claude），紧挨中文、标点或空格均可；网址和邮箱地址中的文字不算点名。
-- 同时提到多位成员时，以在消息中最先出现的为准，与成员列表顺序无关。未启用的成员不参与匹配。
-- 被点名的成员如果因先前回合失败而处于「暂时离开」（期间不安排其发言），点名后立即恢复，之后的任务也照常安排；只恢复被选为主答的那一位。
-- 被点名的主答在本任务中与领队一样可以提前结束本轮（`end_round`）。只有用户消息会触发点名：成员回复中的名字、Cursor 任务交卷后的唤醒都不会改变主答。
 
 ## 依赖说明
 
@@ -508,34 +468,17 @@ npm run build:desktop  # dotnet publish 到 broker/dist。不进 git，也不进
 
 解压 7z：Windows 用系统自带的 `tar.exe`（bsdtar / libarchive）；其他平台需要 PATH 上有 `bsdtar` 或 7-Zip（`7zz` / `7z`）。分析时长由设置项 `boardsHintMs`（默认 1000 毫秒，100–10000）决定。
 
-## 游戏 · GameBot
-
-设置页「游戏」分组对外显示棋类和牌类。Minecraft 与文明 VI 仍内嵌在仓库中，设置页不显示这两张卡；打开实验性条目也不会把它们显示出来。视觉桌面驱动已删除。
-
-GameBot（REST body + MCP 桥）内嵌在 `src/components/gamebot/`（共享层，不单独出卡片）：
-
-| 卡片 | 组件 id / MCP serverName | 启用键 | 设置页 |
-|---|---|---|---|
-| Minecraft | `gamebot-minecraft` | `gamebot-minecraftEnabled` | 不显示 |
-| 文明 VI | `gamebot-civilization` | `gamebot-civilizationEnabled` | 不显示 |
-
-- **每次应用/会话启动全部默认关闭**；共享的 `gamebotUrl` / `gamebotRoot` 会记住。
-- **共享 body**：任一游戏启用 → 自动启动一个 REST body（默认 `http://127.0.0.1:8766`）；全部关闭 → 停止（只停本插件拉起的进程）。
-- **按游戏的 MCP**：每张卡一个 MCP 服务器（工具前缀 `mcp__gamebot-<game>__`），桥带 `GAMEBOT_GAME=<game>`：游戏参数固定、只列该游戏会话、拒绝其他游戏的 session、去掉 `list_games`、`get_game` 结果里的密钥打码。
-- **仓库自带**：游戏卡没有「下载安装」。首次启用时自动准备共享 Python 环境 `<数据目录>/gamebot/.venv`：用插件托管的 uv（没有就先装进 `tools/uv`）建 Python 3.12 venv，再**从 PyPI 下载安装** `pyproject.toml` 里的依赖（fastapi、uvicorn、httpx、websockets、pydantic 等，约半分钟到几分钟，走设置里的下载代理）；GameBot 代码本身随包提供，不再安装。装好后写 `.dsh-gamebot-ready.json` 标记；装到一半失败下次会重建。uv 不可用时退回本机 Python 3.10–3.12 + pip。
-- **设置页是唯一来源**：每张卡包含该游戏在 GameBot 里的全部配置（驱动、地址、端口、目录、决策 / 聊天模型、服务商、密钥、人设、记忆…，键名 `gb_<game>_<配置键>`）。启用或保存时通过 `PATCH /v1/games/<game>` 下发到 body。密钥字段留空 = 保持 GameBot 已存的该服务商密钥；人设留空 = GameBot 默认。填写了 `gamebotRoot`（外部 GameBot 目录）时，首次加载会从它的 `data/game-configs.json` 一次性导入。
-- GameBot 自带的网页设置前端（`/ui`）已移除，body 只提供 REST。
-- Minecraft 只提供 minaret（NeoForge 模组 WebSocket）驱动。Mineflayer 驱动需要的 Node 桥（`minecraft-bridge`，依赖 mineflayer）不随包发布，所以设置页不显示；要用的话自备桥目录（`server.js` + `npm install`），设置环境变量 `GAMEBOT_MINECRAFT_BRIDGE_DIR` 指向它。
-- 文明 VI 陪玩评论只经 DSH 宿主内的桥写入会话，GameBot 不直接写会话文件。
-- 改了 `src/components/gamebot/fields.mjs` 后运行 `node scripts/gen-gamebot-fields.mjs` 再 `npm run build`。冒烟：`npm run smoke:gamebot`。
-
-**勿与 DSH 桌面大脑同时驱动同一游戏**（双脑）。
-
-Minecraft 自主陪玩：选择席位只登记资格；使用游戏内 `/minaret agent spawn <编码> [名称]` 加入后，各席独立持续观察、移动探索与交流。移除后不自动重建，同世界重进恢复。游戏公开消息回写绑定聊天室，房间摘要与近期交流供游戏决策参考；私聊不进入共享记忆。需要同步更新插件和 Minaret 模组（提供持久化世界 UUID）。详见 `src/components/gamebot/README.md`。
-
 ## 更新日志
 
-按版本从新到旧整理。0.5.0 的英文全文在 [CHANGELOG.md](./CHANGELOG.md)，中文全文在 [docs/release/CHANGELOG-0.5.0.md](./docs/release/CHANGELOG-0.5.0.md)。
+按版本从新到旧整理。最新改动见 [CHANGELOG.md](./CHANGELOG.md)；0.5.0 的中文全文保留在 [docs/release/CHANGELOG-0.5.0.md](./docs/release/CHANGELOG-0.5.0.md)。
+
+### 0.5.1（已打包，2026-12-04）
+
+- 会话撤回：物理删除目标回合及之后的记录，不生成撤回占位或此次操作的备份；恢复同一会话并重建前端缓存，修复长会话撤回后输入框不可用。
+- 工具查找：修复工具筛选后的 `deferLoading` 异常，改进工具归属与场景筛选。
+- QQ：新增「使用系统代理」开关，默认直连；修复图片类型识别，以及取消并发图片上传时的宿主崩溃。
+- 其他：更新工具发现、Telegram 文件预览、视频分段与下载，以及 Git 更新时对已安装宿主依赖的保留逻辑。
+- 验证：273 项相关测试、串行全量检查和安装包校验通过；包含 60 轮对话后撤回并继续发送的回归测试。该版本尚未发布到 npm。
 
 ### 0.5.0（正式版，2026-11-26）
 
@@ -550,13 +493,12 @@ Minecraft 自主陪玩：选择席位只登记资格；使用游戏内 `/minaret
 - 桌面控制：只有用户点击「下载安装」才下载。固定 HTTPS、SHA-256 与 SHA-512，校验失败不替换已有程序。正式资源在 `v0.5.0`，不是 `v0.4.4`。
 - 更新：npm 更新先核对 `dist.integrity`（SHA-512）、包名和版本，通过后才调用 `dsh plugin add`。失败不写 profile。uv 改为钉死具体 tag 并核对上游 `.sha256`。
 - 兼容：`engines.dsh` 与可选 peer 只声明 `@deepseek-ai/dsh@0.2.2-rc.5`。官方门控不把 `optional` 当豁免，因此这不是「全部 0.2.x 已验证」。`0.2.1-rc.5` 不再在声明里。
-- 功能集合还包括当前工作区里尚未单独发布的通道与跨会话记忆、DeepSeek 会话采样、长视频分段，以及 Minecraft 自主陪玩和 NeoForge 桥的改动。设置页不显示 Minecraft 与文明 VI；GameBot 视觉桌面驱动已删除。细节见上面两份更新日志。真实宿主、浏览器和 UIA 没有在本轮运行。
+- 功能集合还包括当前工作区里尚未单独发布的通道与跨会话记忆、DeepSeek 会话采样、长视频分段。细节见上面两份更新日志。真实宿主、浏览器和 UIA 没有在本轮运行。
 
 ### 0.4.4-beta.1（预览版，2026-11-16）
 
-- 修改：设置页再次隐藏「游戏」分组中的 Minecraft、文明 VI、视觉入口（实现仍保留在仓库中，去掉 hidden 即可恢复）；本预览以 npm `beta` 标签发布，不移动 `latest`。
-- 新增：「通道 › QQ」、Telegram / QQ 主动发送、跨会话记忆、Google 工具查找、表情包、陪伴压缩指令，以及席位管理（设置页默认隐藏）。
-- 新增：沉浸工具（指定预设的前台会话只看到「门」，办事交给后台助手）；通道过程提示可按设置隐藏。
+- 发布：本预览以 npm `beta` 标签发布，不移动 `latest`。
+- 新增：「通道 › QQ」、Telegram / QQ 主动发送、跨会话记忆、Google 工具查找、表情包、陪伴压缩指令。
 - 修复：Gemini / Vertex 工具 schema 净化，QQ 通道元数据 / harness 与检查脚本问题，以及 yt-dlp 安装平台标记等。
 - 说明：本预览包含 0.4.3 之后已合入 main 的改动，以及与通道和工具查找相关的待发布整理。Minecraft / 文明 VI / 视觉在本机上的后续实现未纳入本预览。
 
@@ -571,21 +513,19 @@ Minecraft 自主陪玩：选择席位只登记资格；使用游戏内 `/minaret
 
 ### 0.4.1（2026-10-16）
 
-- 修复：聊天室「所有者 Telegram 用户 ID」不再有内置默认值；留空时，Telegram 上的所有者操作（「批准 +N」「执行」、/bind、/unbind）一律拒绝，本机桌面端仍视为所有者。
 - 修复：「cursor-agent 路径」不再有内置默认值；留空时自动在 PATH 和常见安装位置查找，找不到时提示「未找到 cursor-agent」。
-- 修改：设置页示例改为通用占位（如「例：123456789」「例：D:\projects\my-app」）；聊天室中您的名字留空时显示为「用户」。
+- 修改：设置页示例改为通用占位（如「例：123456789」「例：D:\projects\my-app」）。
 - 修改：package.json 的简介改为英文；README 中的 Node 版本要求与 engines 一致（`^22.19 || >=24`）。
 
 ### 0.4.0（2026-10-14）
 
 - 新增：正式版，包含 0.4.0-beta.1 与 0.4.0-beta.2 的全部功能：「游戏」分组的牌类（5 种牌类游戏）与棋类（4 种棋）组件，「多模态」分组的「GPT Image 2 生图」，「通用」分组的「网关核验」。
-- 修改：「通道 › Telegram」同时接入多个机器人仍为实验性，未验证，不建议使用；多 AI 聊天室仍为实验性，默认关闭且不在设置页显示。
+- 修改：「通道 › Telegram」同时接入多个机器人仍为实验性，未验证，不建议使用。
 - 修改：需要 Node.js `^22.19 || >=24`。
 
 ### 0.4.0-beta.2（预览版，2026-10-14）
 
 - 新增：在「游戏」分组中新增牌类组件，在设置页下载 RLCard 后可玩 5 种牌类游戏（二十一点、勒杜克扑克、限注德州扑克、UNO、斗地主）。启用后可在聊天中让 AI 开局并对打，进度自动存档，Telegram 中以图片显示牌桌。
-- 新增：在本机设置环境变量 `DSH_WORK_SHOW_EXPERIMENTAL=1`，或在插件数据目录放一个 `show-experimental` 文件，设置页会显示实验性的「聊天室」；默认仍隐藏、关闭。
 - 修改（实验性，未验证，不建议使用）：「通道 › Telegram」初步支持同时接入多个机器人，功能仍在开发中。
 - 修复：设置页打开时偶发「无法连接插件宿主接口」的问题。
 
@@ -594,7 +534,6 @@ Minecraft 自主陪玩：选择席位只登记资格；使用游戏内 `/minaret
 - 新增：在「游戏」分组中新增棋类组件，支持中国象棋、国际象棋、五子棋、围棋 4 种棋。启用后可在聊天中与 AI 对弈；可另行下载辅助引擎（Pikafish、Stockfish、Rapfi、KataGo），AI 走棋前会参考候选着法与胜率。
 - 新增：在「多模态」分组中新增「GPT Image 2 生图」，填入 API Key 后可在对话中让 AI 文生图或编辑图片，图片保存在插件数据目录。
 - 新增：在「通用」分组中新增「网关核验」，在聊天输入栏打开「核验」后，逐轮检查中转网关的回包模型、流式、Token 计数、中文完整性与缓存，结果显示在回复下方。
-- 新增：多 AI 聊天室（实验性），默认关闭且暂不在设置页显示。
 - 修改：需要 Node.js `^22.19 || >=24`；预览版在 npm 上以 `beta` 标签发布，不影响正式版。
 - 修复：地图、桌面控制停靠窗口恢复与通知重复显示等问题。
 
