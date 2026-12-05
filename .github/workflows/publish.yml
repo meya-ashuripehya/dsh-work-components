@@ -83,6 +83,9 @@ jobs:
       - name: verify the tarball that will be published
         run: node scripts/verify-package.mjs --tgz "$(tr -d '\r' < artifacts/tgz-path.txt)" --require-size --broker-asset broker-build/DSHDesktopBroker.exe
 
+      - name: inspect installed production tree
+        run: node scripts/verify-production-install.mjs "$(tr -d '\r' < artifacts/tgz-path.txt)" artifacts/production-install.json
+
       - name: upload the exe to a draft release and read it back
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,26 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { installedHostPackages, packageContractProblems } from './package-contract.mjs'
+
+test('release manifest discloses behavior and excludes bundled QQ from production', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url)))
+  assert.deepEqual(packageContractProblems(pkg), [])
+  assert.match(packageContractProblems({ ...pkg, dependencies: { '@wsz987/channel-qq': '0.5.1' } }).join(), /channel-qq/)
+  assert.match(packageContractProblems({ ...pkg, disclosure: {} }).join(), /permissions/)
+})
+
+test('production inspection finds transitive nested host packages, not just root dependencies', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'dsw-contract-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const pkg = (path, name) => { mkdirSync(path, { recursive: true }); writeFileSync(join(path, 'package.json'), JSON.stringify({ name, version: '1.0.0' })) }
+  const nm = join(dir, 'node_modules')
+  pkg(join(nm, 'third-party'), 'third-party')
+  const nested = join(nm, 'third-party', 'node_modules', '@deepseek-ai', 'dsh-settings')
+  pkg(nested, '@deepseek-ai/dsh-settings')
+  assert.deepEqual(installedHostPackages(nm).map((p) => p.name), ['@deepseek-ai/dsh-settings'])
+  rmSync(join(nm, 'third-party', 'node_modules'), { recursive: true })
+  assert.deepEqual(installedHostPackages(nm), [])
+})

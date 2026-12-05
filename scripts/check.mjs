@@ -12,6 +12,12 @@ const root = resolve(import.meta.dirname, '..')
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const problems = []
 
+try {
+  execFileSync(process.execPath, ['--test', join(root, 'scripts', 'package-contract.test.mjs')], { stdio: 'pipe' })
+} catch (error) {
+  problems.push('package contract failed:\n' + String(error.stdout || error.stderr || error.message))
+}
+
 // Continuous Minecraft autonomy, joining, privacy, and model/tool boundaries.
 try {
   execFileSync(process.execPath, ['--test', ...['mc-phases.test.mjs', 'mc-autonomy.test.mjs', 'mc-action-verification.test.mjs', 'mc-runtime-state.test.mjs', 'members.test.mjs'].map((name) => join(root, 'src', 'components', 'gamebot', name))], { stdio: 'pipe' })

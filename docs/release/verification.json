@@ -1,0 +1,34 @@
+{
+  "status": "pass",
+  "certified": false,
+  "version": "0.5.2",
+  "runtime": "@deepseek-ai/dsh@0.2.2-rc.5",
+  "node": "24.21.0",
+  "profile": "compliance",
+  "checks": {
+    "officialCliInstall": "pass",
+    "composedBundle": "pass",
+    "webHostBoot": "pass",
+    "browserInventoryRunning": "pass",
+    "settingsPage": "pass",
+    "settingsPersistenceAcrossReload": "pass",
+    "disableRemovesPluginApi": "pass",
+    "officialCliRemove": "pass",
+    "officialCliReinstall": "pass",
+    "reinstalledSettingsApi": 200
+  },
+  "notRun": [
+    "image and file card rendering",
+    "desktop broker UI Automation",
+    "model-backed end-to-end conversation"
+  ],
+  "scope": "isolated-host-basics",
+  "date": "2026-12-04",
+  "isolation": "Dedicated temporary DSH_HOME and profile; no existing user sessions, credentials or profiles used.",
+  "codeSha256": {
+    "lib/index.mjs": "650b260df78945ee7a3cee36fa6babf52855f1b4b788a78d5689d0bf46f501d9",
+    "lib/client.js": "1677bed25c3300510c43a689d8d8b37a9928b5fac736ab84b4f75f5bdd82b6a6",
+    "lib/channel-qq.mjs": "9339c83111c9a868a89f83a392a3713972c5b15c8fe139ea5c2b55528a2be65c",
+    "lib/channel-telegram.mjs": "ec1843f58190589385ff73ef13b88313d42d02587072394ebf77745fa8be41a1"
+  }
+}

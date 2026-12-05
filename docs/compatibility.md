@@ -39,4 +39,4 @@
 
 ## 生命周期证据
 
-安装、激活、浏览器设置持久化、图片卡片、预览、侧栏、停用和重装都没有在隔离宿主里运行。清单见 `docs/release/host-not-run.md`。
+2026-12-04：0.5.2 候选已使用官方 Web CLI 0.2.2-rc.5、Node 24.21.0 和独立 DSH_HOME 验证 tarball 安装、配置合成、Web 激活、浏览器插件 Running、设置保存与重载、停用后 API 撤销，以及移除后重装和 API 恢复。证据见 [verification.json](./release/verification.json)。图片/文件卡片、模型驱动完整对话和桌面经纪人 UI Automation 尚未实测；不宣称全面认证。

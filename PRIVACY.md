@@ -26,3 +26,11 @@
 取决于用户打开的组件，而不是一份固定遥测。例如：视频工具把文件发给 Google Gemini；Gmail 连接 Google 的 IMAP / SMTP；通道连接对应的消息服务；组件安装会访问 GitHub、npm、PyPI 或其他上游。YouTube 链接在视频工具里不下载，原样传递。
 
 本说明没有逐个审计依赖包或上游 MCP 服务器的数据流。没有「已证明零遥测」这句结论。
+
+## 机器可读披露
+
+package.json 的 disclosure 与本说明配套：cloud=true 表示启用相关组件时可能外发数据；network 列出内置端点，但不是网络访问白名单。自定义 API、MCP、SSH 地址、媒体链接及上游 CDN 也可能被访问，取决于用户配置。offlineMode=true 仅指已安装的本地功能可以离线运行，不表示所有功能都能离线。
+
+apiKeys 区分环境变量、宿主凭据引用和组件设置；env=null 表示通过设置提供而非环境变量。storage 是事实描述：file-plaintext 不承诺加密或文件 0600 权限，host-credentials 的保护由宿主决定。日志会尽力对已知密钥脱敏，但未审计所有第三方依赖的日志行为。
+
+permissions 列明网络、文件、环境变量及子进程/桌面能力范围；这份声明不会授予权限，也不是沙箱。retention=server 是保守范围：数据可留在本地持久目录或用户配置的远程服务，卸载不会自动清理，远端保留规则取决于服务商。jurisdiction 为空表示不作适用法域或法律合规承诺。
