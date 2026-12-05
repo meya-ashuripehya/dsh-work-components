@@ -2,6 +2,8 @@
 
 ## 0.5.2 (candidate)
 
+- Mark hidden features as developing and unverified visible features as experimental; keep hidden runtime features off by default.
+
 - Move the fully bundled QQ channel source package to devDependencies, removing its transitive DSH host packages from consumer production installations.
 - Add truthful machine-readable disclosure for network use, credentials, permissions and retention.
 - Verify the actual tarball in a fresh production install on CI and before publishing; reject nested DSH package copies and missing disclosure.
