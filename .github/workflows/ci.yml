@@ -43,6 +43,9 @@ jobs:
       - name: verify packed tarball
         run: node scripts/verify-package.mjs --tgz "$(tr -d '\r' < artifacts/tgz-path.txt)" --require-size
 
+      - name: inspect installed production tree
+        run: node scripts/verify-production-install.mjs "$(tr -d '\r' < artifacts/tgz-path.txt)" artifacts/production-install.json
+
   windows-checks:
     runs-on: windows-latest
     steps:
@@ -69,9 +72,13 @@ jobs:
       - name: build and verify the broker-bound tarball
         run: |
           npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/pack-release.mjs --out artifacts --broker-asset src/components/desktop/broker/dist/DSHDesktopBroker.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $tgz = (Get-Content artifacts/tgz-path.txt -Raw).Trim()
           node scripts/verify-package.mjs --tgz $tgz --require-size --broker-asset src/components/desktop/broker/dist/DSHDesktopBroker.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-production-install.mjs $tgz artifacts/production-install.json
 
       - name: integrity unit tests
         run: node --test src/update-integrity.test.mjs src/download-integrity.test.mjs src/plugin-compatibility.test.mjs src/components/desktop/broker-install.test.mjs src/settings-mask.test.mjs

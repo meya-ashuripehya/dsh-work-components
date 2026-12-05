@@ -1,6 +1,6 @@
 {
   "name": "dsh-work-components",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "description": "DSH 工作组件插件：在「工作组件」设置页统一挂载并管理控制其他工作软件的 MCP 服务器（Office / Blender / Unity / Figma / Photoshop / Chrome / Godot / Windows / 桌面控制 / Notion / Gmail / Cloudflare / GitHub / ComfyUI / FFmpeg / Obsidian / REA 逆向分析 / Cursor / Ghidra / ILSpy），另含游戏分组的棋类与牌类、会话控制、「通道」分组的 Telegram 和多模态工具 mm_send_image。",
   "keywords": [
     "dsh",
@@ -85,7 +85,8 @@
     "docs/release/about-suggestion.md",
     "docs/release/host-not-run.md",
     "vendor/dsh-tools/LICENSE",
-    "vendor/wsz987/*/LICENSE"
+    "vendor/wsz987/*/LICENSE",
+    "docs/release/verification.json"
   ],
   "dsh": {
     "bundle": {
@@ -99,7 +100,9 @@
       "platform": "web"
     },
     "marketplace": {
-      "profiles": ["web"]
+      "profiles": [
+        "web"
+      ]
     }
   },
   "scripts": {
@@ -117,7 +120,8 @@
     "pack:release": "node scripts/pack-release.mjs",
     "verify:package": "node scripts/verify-package.mjs --source",
     "vendor:sync": "node scripts/vendor-sync.mjs",
-    "vendor:channels": "node scripts/vendor-channels.mjs"
+    "vendor:channels": "node scripts/vendor-channels.mjs",
+    "verify:production": "node scripts/verify-production-install.mjs"
   },
   "engines": {
     "node": "^22.19 || >=24",
@@ -151,11 +155,11 @@
     "@wsz987/channel-telegram": "0.5.1",
     "esbuild": "^0.25.0",
     "schemastery": "^3.18.0",
-    "undici": "7.30.0"
+    "undici": "7.30.0",
+    "@wsz987/channel-qq": "0.5.1"
   },
   "license": "MIT",
   "dependencies": {
-    "@wsz987/channel-qq": "0.5.1",
     "image-size": "^2.0.4",
     "lunar-javascript": "^1.7.7"
   },
@@ -166,5 +170,54 @@
     "@deepseek-ai/dsh": {
       "optional": true
     }
+  },
+  "disclosure": {
+    "cloud": true,
+    "network": [
+      "https://generativelanguage.googleapis.com",
+      "https://aiplatform.googleapis.com",
+      "https://api.openai.com",
+      "https://api.deepseek.com",
+      "https://api.telegram.org",
+      "https://bots.qq.com",
+      "https://api.sgroup.qq.com",
+      "https://sandbox.api.sgroup.qq.com",
+      "imaps://imap.gmail.com:993",
+      "smtp://smtp.gmail.com:587",
+      "https://restapi.amap.com",
+      "https://api.open-meteo.com",
+      "https://github.com",
+      "https://api.github.com",
+      "https://registry.npmjs.org",
+      "https://pypi.org"
+    ],
+    "offlineMode": true,
+    "apiKeys": [
+      {
+        "env": "GITHUB_MCP_PAT",
+        "storage": "environment",
+        "description": "Optional GitHub MCP credential fallback; also accepts saved settings."
+      },
+      {
+        "env": "TELEGRAM_BOT_TOKEN",
+        "storage": "host-credentials",
+        "description": "Host credential reference, not an environment-variable fallback."
+      },
+      {
+        "env": null,
+        "storage": "file-plaintext",
+        "source": "Component secret settings or host credential references",
+        "description": "Settings may persist plaintext in DSH_HOME/data/dsh-work-components/settings.json. No encryption or POSIX 0600 guarantee is claimed on Windows."
+      }
+    ],
+    "permissions": {
+      "network": "Enabled components contact the endpoints above plus user-configured API/MCP/SSH endpoints, media URLs and upstream package/CDN hosts. This list is not an outbound allowlist.",
+      "filesystem": "Read/write plugin data under DSH_HOME. Enabled file, desktop, email, remote and MCP tools may access user-selected or permission-authorized files, applications and remote systems.",
+      "environment": "Read DSH_HOME, DSH_WORKBENCH_* path overrides, proxy variables and component-specific runtime/credential fallbacks.",
+      "processes": "Start/stop enabled MCP servers, subprocess loaders and desktop broker; optional desktop tools can capture screens and send keyboard/mouse input."
+    },
+    "jurisdiction": [],
+    "retention": "server",
+    "details": "Local settings, attachments and caches persist until explicitly removed; uninstall retains data. Remote retention/jurisdiction follow the configured provider policies and are not guaranteed by this plugin. Offline mode requires already installed local components and disabling network features. See PRIVACY.md and SECURITY.md."
   }
 }

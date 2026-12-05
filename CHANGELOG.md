@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.2 (candidate)
+
+- Move the fully bundled QQ channel source package to devDependencies, removing its transitive DSH host packages from consumer production installations.
+- Add truthful machine-readable disclosure for network use, credentials, permissions and retention.
+- Verify the actual tarball in a fresh production install on CI and before publishing; reject nested DSH package copies and missing disclosure.
+- Refresh release readiness and verification records, separating published 0.5.1 evidence from the unpublished 0.5.2 candidate.
+
+
 ## 0.5.1
 
 - 修复长会话撤回后的输入框锁定：删除对应回合及后续内容，恢复同一会话，并重建客户端缓存。撤回和重新生成的内部占位消息不再进入模型上下文。

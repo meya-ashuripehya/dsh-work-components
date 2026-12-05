@@ -1,18 +1,24 @@
-# 宿主与 UIA 检查（未运行）
+# 宿主生命周期与 UI 检查边界
 
-本文件是未运行记录。`node scripts/verify-package.mjs --host` 在没有证据文件时打印 `status=not-run`、`certified=false`。不要把退出码 0 写成认证。
+状态日期：2026-12-04。当前整改候选为 0.5.2。机器可读报告与具体命令见 verification-log.md；没有证据的步骤继续记为 not-run。
 
-CI 的 Windows 任务可以编译经纪人并跑完整性单测。无交互桌面，那不是 UIA，也不是端到端。
+## 已有证据
 
-下面每一项在写出本文件时都还没有隔离宿主证据。`0.2.0-rc.2` 和 `0.2.1-rc.5` 都不在当前声明范围内。本机 Desktop 是 `0.2.2-rc.5`。有证据之后以 `docs/release/verification-log.md` 为准：
+- 0.5.1 的 npm 真实 tarball、生产依赖安装、完整性和发布经纪人附件均已在隔离目录检查。它不等于启动了 DSH。
+- 本机 Desktop 0.2.2-rc.5 的现用设置页曾显示插件，只能证明当时菜单注册，不是候选版本的隔离安装认证。
+- 2026-12-04 再次执行本机 Desktop CLI 的 --help，退出码为 0 但没有输出；不能把这类返回值当成安装或激活成功。
 
-- 隔离 `DSH_HOME` 安装候选 tarball
-- 激活插件
-- 浏览器打开设置页并确认保存后仍在
-- 图片卡片与预览
-- 侧栏入口
-- 停用后重装
-- 桌面经纪人启动
-- UI Automation 读控件树、点击、输入
+## 已补充的 0.5.2 隔离验证
 
-桌面经纪人下载也未对 GitHub Release 实拉。该资源尚未上传。单测只覆盖清单拒绝、校验失败不替换、以及本地已有 exe 优先。
+官方 npm Web CLI 0.2.2-rc.5、Node 24.21.0、临时 DSH_HOME：tarball 安装与配置合成通过；浏览器显示 v0.5.2、1 running；工作组件设置页可用，笔记开关保存后重载仍启用；停用插件后两个插件 API 均返回 404；官方 CLI 移除后依赖和 bundle 条目消失，重新安装并启动后设置 API 返回 200。详见 [verification.json](./verification.json)。
+
+## 仍需独立证据
+
+- 图片卡片、预览与侧栏入口。
+- 经纪人启动后的 UI Automation 控件读取、点击与输入。
+
+Windows CI 的编译、完整性测试与包安装不是 UIA 端到端验证。verify-package --host 在没有证据文件时保持 status=not-run、certified=false；不能将其退出码 0 写成通过认证。
+
+## 下载证据
+
+0.5.1 的 Release 附件已公开并实际下载，大小与 SHA-256/SHA-512 均已和发布包清单核对。本记录不再沿用旧候选“附件尚未上传”的结论；下载和校验通过仍不表示 UI Automation 已运行。

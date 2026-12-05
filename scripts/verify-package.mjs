@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { digestFile } from './stage-broker-asset.mjs'
+import { packageContractProblems } from './package-contract.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 export const MARKET_TGZ_LIMIT = 52_428_800
@@ -73,6 +74,7 @@ function sourceReport() {
   const problems = []
   const notes = []
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
+  problems.push(...packageContractProblems(pkg))
   if (!existsSync(join(root, 'lib', 'client.js'))) problems.push('handwritten lib/client.js is missing')
   else notes.push('lib/client.js present (handwritten; not evidence that the published tarball is complete)')
   if (pkg.scripts?.prepare !== 'node scripts/prepare.mjs') problems.push('repo prepare script changed')
@@ -187,6 +189,7 @@ async function tgzReport(file, requireSize, brokerAsset) {
   }
   let packed
   try { packed = readPackedJson(abs) } catch (error) { problems.push(error.message) }
+  if (packed) problems.push(...packageContractProblems(packed))
   if (packed?.scripts?.prepare) problems.push('published package.json still has prepare')
   if (packed?.scripts && Object.values(packed.scripts).some((command) => String(command).includes('scripts/'))) {
     problems.push('published scripts reference scripts/ which is not shipped')
