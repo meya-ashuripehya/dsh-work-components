@@ -41,7 +41,7 @@ function snapshotFromProvider(event) {
   const nested = cfg.crossSessionMemory && typeof cfg.crossSessionMemory === 'object'
     ? cfg.crossSessionMemory
     : {}
-  const enabled = cfg.crossSessionMemoryEnabled !== false
+  const enabled = cfg.crossSessionMemoryEnabled === true
     && nested.enabled !== false
     && raw.enabled !== false
   if (!enabled) return null

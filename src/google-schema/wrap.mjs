@@ -10,7 +10,7 @@
  * 净化逻辑只复用 chatroom/schema-sanitize.mjs。
  */
 import { sanitizeToolHistory, sanitizeToolSchemas } from '../chatroom/schema-sanitize.mjs'
-import { onCwdAssemble, stripCwdMessages, wrapSystemPromptForCwd, unwrapSystemPromptForCwd, sessionUsesNoTools } from '../host-context/cwd.mjs'
+import { configureCwdPolicy, onCwdAssemble, stripCwdMessages, wrapSystemPromptForCwd, unwrapSystemPromptForCwd, sessionUsesNoTools } from '../host-context/cwd.mjs'
 import { withoutToolDeclarations } from '../host-context/tool-free.mjs'
 import { stripControlMessages } from '../session-controls/request.mjs'
 import { installMultipartImageUploadGuard } from '../host-context/multipart.mjs'
@@ -172,7 +172,7 @@ function onLlmStream(options, next) {
  * 插件生命周期：包住看得到的 llm（含 compaction 引擎上的那份），并监听 llm/stream。
  * sync 可重复调用（陪伴压缩等稍后替换 stream 时再包一层）。
  */
-export function createGoogleSchemaGuard(ctx) {
+export function createGoogleSchemaGuard(ctx, getConfig = () => ({})) {
   const log = ctx?.logger
   const wrapped = new Set()
   const promptServices = new Set()
@@ -199,6 +199,7 @@ export function createGoogleSchemaGuard(ctx) {
 
   function sync() {
     if (disposed) return
+    configureCwdPolicy(getConfig())
     if (!releaseUploadGuard) releaseUploadGuard = installMultipartImageUploadGuard()
     const systemPrompt = service(ctx, 'systemPrompt')
     if (wrapSystemPromptForCwd(systemPrompt)) promptServices.add(systemPrompt)

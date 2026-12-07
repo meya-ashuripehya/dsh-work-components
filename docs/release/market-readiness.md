@@ -1,3 +1,5 @@
+> 0.5.3 privacy cleanup: personal identifiers removed, memory/group sharing opt-in, preset exceptions empty. Actual tarball privacy and production-install checks pass. Prior 0.5.2 host evidence below is historical; no new interactive host certification is claimed.
+
 # 市场就绪说明
 
 状态日期：2026-12-04。已发布版本为 **0.5.1**；当前整改候选为 **0.5.2**，尚未发布。目录收录、官方加载契约、依赖审计与真实宿主运行是不同的结论。

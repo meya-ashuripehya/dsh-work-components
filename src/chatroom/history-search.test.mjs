@@ -11,7 +11,7 @@ import { buildPrompt } from './transcript.mjs'
 
 const T0 = Date.parse('2026-10-01T00:00:00Z')
 let seq = 0
-const mk = (kind, text, extra = {}) => ({ id: 'm' + (++seq), seq, ts: new Date(T0 + seq * 60000).toISOString(), kind, status: 'ok', speaker: kind === 'user' ? { id: 'user', name: 'Shiro' } : { id: extra.sid || 'ds', name: extra.name || 'DeepSeek' }, text, ...extra })
+const mk = (kind, text, extra = {}) => ({ id: 'm' + (++seq), seq, ts: new Date(T0 + seq * 60000).toISOString(), kind, status: 'ok', speaker: kind === 'user' ? { id: 'user', name: 'ExampleUser' } : { id: extra.sid || 'ds', name: extra.name || 'DeepSeek' }, text, ...extra })
 function room() {
   seq = 0
   return [
@@ -27,8 +27,8 @@ function room() {
 }
 
 test('matching: all terms, case-insensitive, newest first, total count', () => {
-  const r = searchHistory(room(), { query: 'blue PLAN' }, { userName: 'Shiro' })
-  assert.equal(r.total, 1); assert.match(r.text, /> #1 .*\[Shiro\] Let us pick the Blue Plan/)
+  const r = searchHistory(room(), { query: 'blue PLAN' }, { userName: 'ExampleUser' })
+  assert.equal(r.total, 1); assert.match(r.text, /> #1 .*\[ExampleUser\] Let us pick the Blue Plan/)
   const z = searchHistory(room(), { query: 'blue nothing' })
   assert.equal(z.total, 0); assert.match(z.text, /No matching/)
 })
@@ -53,7 +53,7 @@ test('visibility: no ctx-compress notices, failed messages, raw card output or b
 
 test('filters: sender (member / user), seq range, time range', () => {
   assert.equal(searchHistory(room(), { sender: 'GPT' }).total, 1)
-  assert.equal(searchHistory(room(), { sender: 'user' }, { userName: 'Shiro' }).total, 1)
+  assert.equal(searchHistory(room(), { sender: 'user' }, { userName: 'ExampleUser' }).total, 1)
   assert.equal(searchHistory(room(), { query: '蓝色方案', fromSeq: 3, toSeq: 7 }).total, 2)
   const since = new Date(T0 + 7.5 * 60000).toISOString()
   assert.equal(searchHistory(room(), { query: '蓝色方案', since }).total, 1)
@@ -105,6 +105,6 @@ test('default room tool: schema present, not stored, open to non-owners; no game
 
 test('summary prompt tells members about search_history', () => {
   const seat = { id: 'ds', name: 'DeepSeek', provider: 'p', model: 'm', enabled: true }
-  const p = buildPrompt({ seat, seats: [seat], userName: 'Shiro', messages: room(), maxHistory: 24, contextSummary: '摘要', contextUntilSeq: 2 })
+  const p = buildPrompt({ seat, seats: [seat], userName: 'ExampleUser', messages: room(), maxHistory: 24, contextSummary: '摘要', contextUntilSeq: 2 })
   assert.match(p.messages.map((m) => m.content).join('\n'), /use the search_history tool/)
 })

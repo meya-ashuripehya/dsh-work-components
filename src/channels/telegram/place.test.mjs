@@ -135,11 +135,11 @@ test('fanout-style adapter uses upstreamFor(accountId) for sendVenue', async () 
       },
       send() {},
     },
-    target: { conversationId: '6153059771', accountId: 'chatgpt' },
+    target: { conversationId: '9000000001', accountId: 'chatgpt' },
   })
   assert.equal(calls.length, 1)
   assert.equal(calls[0].method, 'sendVenue')
-  assert.equal(calls[0].body.chat_id, '6153059771')
+  assert.equal(calls[0].body.chat_id, '9000000001')
   assert.equal(calls[0].body.title, '蜜雪冰城')
   assert.equal(warns.some((w) => w.includes('upstream unavailable')), false)
   assert.equal(router.deliveredImages, true)

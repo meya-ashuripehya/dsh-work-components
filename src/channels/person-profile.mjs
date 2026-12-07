@@ -10,12 +10,12 @@ import { dshHome } from '../session-controls/zstd-log.mjs'
 
 /** Local mirrors (avoid cycle with cross-session-memory.mjs). */
 export const DEFAULT_OWNER_LINK = Object.freeze({
-  id: 'shiro',
-  telegramOwnerIds: Object.freeze(['6153059771']),
-  qqOwnerOpenIds: Object.freeze(['B4C6E62A8A0919E62678494F20F30530']),
-  presets: Object.freeze(['lingsnow']),
+  id: 'default',
+  telegramOwnerIds: Object.freeze([]),
+  qqOwnerOpenIds: Object.freeze([]),
+  presets: Object.freeze([]),
   includeChannels: Object.freeze(['qq', 'telegram']),
-  shareGroups: true,
+  shareGroups: false,
   chatroomShare: false,
   allowlistSessionIds: Object.freeze([]),
   denylistSessionIds: Object.freeze([]),
@@ -60,10 +60,10 @@ export function primaryAliasKey(channel, peerId) {
 /**
  * Parse alias map from settings textarea / JSON.
  * Line forms (Chinese UI):
- *   telegram 6153059771 Shiro
- *   qq B4C6… Shiro
+ *   telegram 9000000001 ExampleUser
+ *   qq B4C6… ExampleUser
  *   telegram -1003435238151 家庭群 group
- *   telegram:6153059771=Shiro
+ *   telegram:9000000001=ExampleUser
  * Or one JSON array / one JSON object per line: { "channel","peerId","name","conversationType?" }
  * @returns {{ channel: string, peerId: string, conversationType: string, name: string }[]}
  */
@@ -78,7 +78,7 @@ export function parseAliasMap(raw) {
         return parsed.map(normalizeAliasRow).filter(Boolean)
       }
       if (parsed && typeof parsed === 'object') {
-        // { "telegram:6153": "Shiro" } or { aliases: [...] }
+        // { "telegram:6153": "ExampleUser" } or { aliases: [...] }
         if (Array.isArray(parsed.aliases)) {
           return parsed.aliases.map(normalizeAliasRow).filter(Boolean)
         }
@@ -325,7 +325,7 @@ export function ownerLinkFromSettings(cfg = {}) {
   const presets = fromSeats.length
     ? fromSeats
     : (legacyPresets.length ? legacyPresets : null)
-  const shareGroups = cfg.crossSessionShareGroups !== false
+  const shareGroups = cfg.crossSessionShareGroups === true
   const base = { ...DEFAULT_OWNER_LINK }
   return {
     ...base,

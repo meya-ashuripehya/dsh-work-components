@@ -24,9 +24,9 @@ test(`${platform}: separately bundled channel honors the live host memory switch
     }
     host = await import(pathToFileURL(join(dir, 'host.mjs')))
     const channel = await import(pathToFileURL(join(dir, 'channel.mjs')))
-    let cfg = { crossSessionMemoryEnabled: false, chatroomSeats: [{ preset: 'lingsnow', crossSessionMemoryEnabled: true }] }
+    let cfg = { crossSessionMemoryEnabled: false, chatroomSeats: [{ preset: 'example_persona', crossSessionMemoryEnabled: true }] }
     const home = join(dir, 'home')
-    await appendTaggedMessage('lingsnow', { role: 'user', text: 'SYNTHETIC OTHER SESSION MEMORY', speaker: 'test', scene: { sessionId: 'other', channel: platform, peerId: 'test' }, home })
+    await appendTaggedMessage('example_persona', { role: 'user', text: 'SYNTHETIC OTHER SESSION MEMORY', speaker: 'test', scene: { sessionId: 'other', channel: platform, peerId: 'test' }, home })
     host.setMemoryWriteRuntime({ getConfig: () => cfg, home, compacting: new Set() })
     host.setPersonMemoryProvider(() => ({ enabled: cfg.crossSessionMemoryEnabled, config: cfg, learnedFile: join(dir, 'aliases.json') }))
     assert.equal(typeof channel.getPersonMemoryProvider(), 'function', `${platform} bundle must use the host provider, not a fresh null singleton`)
@@ -35,32 +35,32 @@ test(`${platform}: separately bundled channel honors the live host memory switch
     channel.installPersonMemoryInject(Bridge)
     const bridge = new Bridge()
     const plain = { channel: platform, conversation: { id: 'test', type: 'dm' }, sender: { id: 'test' }, message: { id: 'test', content: [{ type: 'text', text: 'new user message' }] } }
-    assert.equal(channel.injectForChannel({ preset: 'lingsnow', sessionId: 'here' }), '')
+    assert.equal(channel.injectForChannel({ preset: 'example_persona', sessionId: 'here' }), '')
     assert.equal((await bridge.handleQueuedMessage(plain)).__dshInboundPrefix, undefined)
-    const before = await readFile(presetMemoryPath('lingsnow', home), 'utf8')
-    assert.equal(await channel.writeAssistantChannelMessage({ route: { preset: 'lingsnow' }, sessionId: 'here', channelId: platform, conversationId: 'test' }, 'must not write while disabled'), null)
-    assert.equal(await readFile(presetMemoryPath('lingsnow', home), 'utf8'), before)
+    const before = await readFile(presetMemoryPath('example_persona', home), 'utf8')
+    assert.equal(await channel.writeAssistantChannelMessage({ route: { preset: 'example_persona' }, sessionId: 'here', channelId: platform, conversationId: 'test' }, 'must not write while disabled'), null)
+    assert.equal(await readFile(presetMemoryPath('example_persona', home), 'utf8'), before)
     cfg = { ...cfg, crossSessionMemoryEnabled: true }
     if (platform === 'telegram') {
       const enriched = await bridge.handleQueuedMessage(plain)
       assert.match(enriched.__dshInboundPrefix, /\[person-memory\]/)
     }
-    assert.match(channel.injectForChannel({ preset: 'lingsnow', sessionId: 'here' }), /SYNTHETIC OTHER SESSION MEMORY/)
+    assert.match(channel.injectForChannel({ preset: 'example_persona', sessionId: 'here' }), /SYNTHETIC OTHER SESSION MEMORY/)
     cfg = { ...cfg, crossSessionMemoryEnabled: false }
-    assert.equal(channel.injectForChannel({ preset: 'lingsnow', sessionId: 'here' }), '')
+    assert.equal(channel.injectForChannel({ preset: 'example_persona', sessionId: 'here' }), '')
     for (const type of ['dm', 'group']) {
       const disabled = await bridge.handleQueuedMessage({ ...plain, conversation: { ...plain.conversation, type } })
       assert.equal(disabled.__dshInboundPrefix, undefined, `${platform} ${type}: no person summary or memory tail while disabled`)
     }
     cfg = { ...cfg, crossSessionMemoryEnabled: true, crossSessionMemory: { enabled: false } }
-    assert.equal(channel.injectForChannel({ preset: 'lingsnow', sessionId: 'here' }), '')
+    assert.equal(channel.injectForChannel({ preset: 'example_persona', sessionId: 'here' }), '')
     assert.equal((await bridge.handleQueuedMessage(plain)).__dshInboundPrefix, undefined)
     const queued = { ...plain, __dshInboundPrefix: '[cross-session-memory tail · other sessions]\nSTALE QUEUED MEMORY' }
     assert.equal((await bridge.handleQueuedMessage(queued)).__dshInboundPrefix, undefined)
     assert.match(queued.__dshInboundPrefix, /STALE/, 'do not mutate the queued source event')
     host.setPersonMemoryProvider(null)
     host.setMemoryWriteRuntime(null)
-    assert.equal(channel.injectForChannel({ preset: 'lingsnow', sessionId: 'here' }), '')
+    assert.equal(channel.injectForChannel({ preset: 'example_persona', sessionId: 'here' }), '')
     assert.equal((await bridge.handleQueuedMessage(plain)).__dshInboundPrefix, undefined)
   } finally {
     host?.setPersonMemoryProvider(null)

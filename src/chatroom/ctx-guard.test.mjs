@@ -78,13 +78,13 @@ async function setup({ tool = 'web_fetch', resultText = (n) => 'result #' + n, c
   })
   const toolkit = createChatroomTools({ roomDir: (id) => join(dir, 'rooms', id), getTools: () => registry(), getLlm: () => null, getSettings: () => ({ resultTokens: 8000 }), providers: async () => ({ available: true, providers: [] }) })
   const events = []
-  const cfg = { seats, userName: 'Shiro', budget: 1, maxTokens: 100, ownerId: '1', defaultMain: 'cl', tools: {}, ...cfgExtra }
+  const cfg = { seats, userName: 'ExampleUser', budget: 1, maxTokens: 100, ownerId: '1', defaultMain: 'cl', tools: {}, ...cfgExtra }
   const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, tg: { typing: () => () => {}, relay: async () => [] }, emit: (_r, ev) => events.push(ev), ...modExtra })
   const room = await store.createRoom({ title: 't' })
   await toolkit.toolsets.add(room.id, [tool], { max: 10, by: 'test' })
   return {
     store, room, events, executed: () => executed,
-    async post(text = '查一下') { const out = await moderator.post(room.id, text, { owner: true, source: 'local', userName: 'Shiro' }); await out.promise; await settle(); return store.readMessages(room.id) },
+    async post(text = '查一下') { const out = await moderator.post(room.id, text, { owner: true, source: 'local', userName: 'ExampleUser' }); await out.promise; await settle(); return store.readMessages(room.id) },
     done: () => rm(dir, { recursive: true, force: true }),
   }
 }

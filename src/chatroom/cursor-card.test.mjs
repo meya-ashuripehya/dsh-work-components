@@ -35,7 +35,7 @@ async function setup({ script = [], runCursor, seats = SEATS, by = 'ds', dir: gi
   const events = []
   const relays = []
   const tg = { typing: () => () => {}, relay: async (seat, _r, text, o) => { relays.push({ seat: seat?.id || null, text, prefix: o?.prefixName }); return [] } }
-  const cfg = { seats, userName: 'Shiro', budget: 3, maxTokens: 100, ownerId: '1', defaultMain: 'ds', tools: {}, cursorRepo: dir }
+  const cfg = { seats, userName: 'ExampleUser', budget: 3, maxTokens: 100, ownerId: '1', defaultMain: 'ds', tools: {}, cursorRepo: dir }
   const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, tg, runCursor, emit: (_, e) => events.push(e) })
   const room = await store.createRoom({ title: 'cursor' })
   await toolkit.toolsets.add(room.id, ['read_file'], { max: 10, by: 'test' })
@@ -63,7 +63,7 @@ test('cursor card: 执行 creates a running card at once (turn not blocked), the
     assert.equal(f.moderator.status(f.room.id).cursor.briefId, 'bt001')
     // 运行期间：AI 只看到「仍在进行」；卡片在卡片管理列表里
     let msgs = await f.store.readMessages(f.room.id)
-    let p = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'Shiro', messages: msgs })
+    let p = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'ExampleUser', messages: msgs })
     assert.match(p.messages.map((m) => m.content).join('\n'), /\[card by DeepSeek · Cursor 任务 #bt001 · my-workspace · 进行中\] \(Cursor is still working on it/)
     assert.equal(listCards(msgs, {}).items.filter((x) => x.id === running.id).length, 1)
     await until(async () => (await f.store.readMessages(f.room.id)).find((m) => m.kind === 'brief').briefStatus === 'running')
@@ -129,7 +129,7 @@ test('cursor card: 取消 while running → blank sheet (user sees 已取消, AI
     assert.ok(!card.data.resultId)
     const msgs = await f.store.readMessages(f.room.id)
     assert.ok(!msgs.some((m) => m.notice === 'cursor-done'))
-    const p = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'Shiro', messages: msgs }).messages.map((m) => m.content).join('\n')
+    const p = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'ExampleUser', messages: msgs }).messages.map((m) => m.content).join('\n')
     assert.match(p, /\[card by DeepSeek · Cursor 任务 #bt001 · my-workspace · 已取消\] This sheet came back blank \(cancelled by the user\)\./)
     assert.ok(!p.includes('partial'))
     assert.equal(f.calls.length, 0)
@@ -157,7 +157,7 @@ test('cursor card: a run interrupted by a DSH restart is marked 状态未知 on 
     await until(async () => (await f.store.getRoom(f.room.id)).briefs.bt001.cardId)
     // 「重启」：新的 moderator（新进程）接手同一个数据目录；旧的那个不再写入
     const events = []
-    const fresh = createModerator({ store: createStore(f.dir), getRoomConfig: async () => ({ seats: SEATS, userName: 'Shiro', budget: 3, tools: {} }), call: async () => ({ text: '[PASS]' }), emit: (_, e) => events.push(e) })
+    const fresh = createModerator({ store: createStore(f.dir), getRoomConfig: async () => ({ seats: SEATS, userName: 'ExampleUser', budget: 3, tools: {} }), call: async () => ({ text: '[PASS]' }), emit: (_, e) => events.push(e) })
     assert.equal(await fresh.recoverCursorRuns(), 1)
     const card = await cursorCard(f)
     assert.equal(card.id, running.id)
@@ -165,7 +165,7 @@ test('cursor card: a run interrupted by a DSH restart is marked 状态未知 on 
     assert.match(card.text, /DSH 在任务运行期间重启/)
     assert.ok(events.some((e) => e.type === 'message-update'))
     assert.equal((await f.store.getRoom(f.room.id)).briefs.bt001.status, 'interrupted')
-    const p = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'Shiro', messages: await f.store.readMessages(f.room.id) }).messages.map((m) => m.content).join('\n')
+    const p = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'ExampleUser', messages: await f.store.readMessages(f.room.id) }).messages.map((m) => m.content).join('\n')
     assert.match(p, /This sheet came back blank \(interrupted by a restart, the outcome is unknown\)\./)
     // 再跑一次不会重复处理；当前进程自己在跑的任务也不会被误判
     assert.equal(await fresh.recoverCursorRuns(), 0)
@@ -199,7 +199,7 @@ test('cursor card: 插话熔断 running Cursor → blank「已熔断」, abort s
     const msgs = await f.store.readMessages(f.room.id)
     assert.ok(!msgs.some((m) => m.notice === 'cursor-done'))
     assert.equal((await f.store.getRoom(f.room.id)).briefs.bt001.status, 'fused')
-    const p = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'Shiro', messages: msgs }).messages.map((m) => m.content).join('\n')
+    const p = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'ExampleUser', messages: msgs }).messages.map((m) => m.content).join('\n')
     assert.match(p, /This sheet came back blank \(aborted by a new user message\)\./)
     assert.ok(!p.includes('partial'))
     await second.promise
@@ -369,7 +369,7 @@ test('cursor session record: 继续 after recoverCursorRuns requeues interrupted
     await until(async () => (await f.store.getRoom(f.room.id)).briefs.bt001.cardId)
     const fresh = createModerator({
       store: createStore(f.dir),
-      getRoomConfig: async () => ({ seats: SEATS, userName: 'Shiro', budget: 3, tools: {}, cursorRepo: f.dir }),
+      getRoomConfig: async () => ({ seats: SEATS, userName: 'ExampleUser', budget: 3, tools: {}, cursorRepo: f.dir }),
       call: async () => ({ text: '[PASS]' }),
       runCursor: async () => ({ ok: true, status: 'success', exitCode: 0, finalText: 'resumed', durationMs: 9, sessionId: 's-resume' }),
       emit: () => {},
@@ -414,7 +414,7 @@ test('cursor session record: 继续 after stopAll shutdown status', async () => 
     // Instead: patch status stays shutdown, executeBrief on same moderator with new runCursor via fresh instance.
     const fresh = createModerator({
       store: f.store,
-      getRoomConfig: async () => ({ seats: SEATS, userName: 'Shiro', budget: 3, tools: {}, cursorRepo: f.dir }),
+      getRoomConfig: async () => ({ seats: SEATS, userName: 'ExampleUser', budget: 3, tools: {}, cursorRepo: f.dir }),
       call: async () => ({ text: '[PASS]' }),
       runCursor: run2,
       emit: () => {},

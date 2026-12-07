@@ -393,7 +393,7 @@ output: { delivered: boolean, id, path, surface: "desktop"|"telegram"|"qq"|"chat
 
 ---
 
-## 10. 给 Shiro 的开放问题
+## 10. 给 ExampleUser 的开放问题
 
 1. **默认启用还是默认关？**（建议默认开：无密钥、纯本地。）  
 2. **非授权通道用户能否 `sticker_send`？**（建议能，对齐 `mm_send_image`；若担心滥用可改为仅授权。）  

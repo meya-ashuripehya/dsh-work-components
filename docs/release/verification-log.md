@@ -75,7 +75,7 @@
 - `engines.dsh` 与可选 peer 都是精确的 `0.2.1-rc.5`。
 - 移植的门控与本机 `dsh-app-boot@0.2.1-rc.5` 一致：有 `engines.dsh` 时只看它。`0.2.0-rc.2`、稳定版 `0.2.0`、`0.2.1`、`0.2.1-rc.4` 都不匹配。
 - `dsh.client.inject` 是 `@deepseek-ai/dsh-client-ui-renderer`（`slots`）和 `@deepseek-ai/dsh-client-ui-conversation`（`uiConversation`）。`sessions` 仍是 `lib/client.js` 里的服务名，由宿主包 `@deepseek-ai/dsh-session` 提供。
-- 本机 Desktop 路径：`C:\Users\10917\AppData\Local\Programs\DeepSeek Harness\resources\app.asar`，包名 `@deepseek-ai/dsh-desktop`，版本 `0.2.1-rc.5`。
+- 本机 Desktop 路径：`%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app.asar`，包名 `@deepseek-ai/dsh-desktop`，版本 `0.2.1-rc.5`。
 
 ## 宿主实测
 

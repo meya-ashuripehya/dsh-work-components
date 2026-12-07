@@ -397,12 +397,14 @@ export const SettingsSchema = z.object({
   immersiveHideProcess: z.boolean().default(true).description('沉浸前台会话不对外显示工具调用提示与思考过程（QQ / Telegram）。默认开启。'),
   immersiveHelperProvider: z.string().default('').description('可选：后台助手使用的模型供应商。留空沿用 DSH 默认模型。'),
   immersiveHelperModel: z.string().default('').description('可选：后台助手使用的模型。留空沿用 DSH 默认模型；工具调用多时建议选更稳的模型。'),
-  crossSessionMemoryEnabled: z.boolean().default(true).description('总开关：挂载 cross_session_list / cross_session_search，并在 QQ/Telegram 入站时注入短 [person-memory] 称呼摘要。默认开启。关闭后卸下工具并停止摘要。哪些智能体预设参与记忆圈，由席位池中各席位的 crossSessionMemoryEnabled 决定。'),
-  crossSessionOwnerTelegramIds: z.string().default('').description('身份关联用的 Telegram 用户 ID（OwnerLink），逗号/空格分隔。用于跨通道识别同一主人。留空使用内置默认（Shiro: 6153059771）。'),
-  crossSessionOwnerQqOpenIds: z.string().default('').description('身份关联用的 QQ OpenID（OwnerLink），逗号/空格分隔。用于跨通道识别同一主人。留空使用内置默认（Shiro: B4C6E62A8A0919E62678494F20F30530）。'),
-  crossSessionPresets: z.string().default('').description('【已弃用·兼容保留】旧版共享预设互访圈。席位池中若有任一席位开启跨会话记忆，则忽略本字段，改用这些席位的 preset；否则仍可作为回退（留空默认 lingsnow）。设置页已移除。'),
-  crossSessionShareGroups: z.boolean().default(true).description('是否把群会话纳入可查询记忆圈（全局）。默认开启。与席位记忆开关独立。'),
-  crossSessionAliases: z.string().default('').description('通道用户/群 ID 到显示称呼的别名表。设置页为按通道类型筛选的表格；保存为行文本：channel peerId 名称 [dm|group]，例如 telegram 6153059771 Shiro。也支持 JSON。优先于聊天记录提取的名字。'),
+  cwdOptOutPresets: z.string().default('').description('预设 ID 列表：从这些会话的模型请求中移除工作目录上下文。留空不启用例外。'),
+  toolFreePresets: z.string().default('').description('预设 ID 列表：从这些会话移除工具声明和工作目录上下文。留空不启用例外。'),
+  crossSessionMemoryEnabled: z.boolean().default(false).description('总开关：挂载 cross_session_list / cross_session_search，并在 QQ/Telegram 入站时注入短 [person-memory] 称呼摘要。默认关闭，需显式启用。关闭后卸下工具并停止摘要。哪些智能体预设参与记忆圈，由席位池中各席位的 crossSessionMemoryEnabled 决定。'),
+  crossSessionOwnerTelegramIds: z.string().default('').description('身份关联用的 Telegram 用户 ID（OwnerLink），逗号/空格分隔。用于跨通道识别同一主人。留空表示未配置。'),
+  crossSessionOwnerQqOpenIds: z.string().default('').description('身份关联用的 QQ OpenID（OwnerLink），逗号/空格分隔。用于跨通道识别同一主人。留空表示未配置。'),
+  crossSessionPresets: z.string().default('').description('【已弃用·兼容保留】旧版共享预设互访圈。席位池中若有任一席位开启跨会话记忆，则忽略本字段，改用这些席位的 preset；否则仍可作为回退（留空不参与记忆圈）。设置页已移除。'),
+  crossSessionShareGroups: z.boolean().default(false).description('是否把群会话纳入可查询记忆圈（全局）。默认关闭。与席位记忆开关独立。'),
+  crossSessionAliases: z.string().default('').description('通道用户/群 ID 到显示称呼的别名表。设置页为按通道类型筛选的表格；保存为行文本：channel peerId 名称 [dm|group]，例如 telegram 9000000001 ExampleUser。也支持 JSON。优先于聊天记录提取的名字。'),
   boardsEnabled: z.boolean().default(false).description('启用棋类工具：当前会话里的 AI 用 board_open / board_look / board_play / board_close / board_reset / board_hint 下中国象棋、国际象棋、五子棋或围棋。聊天室启用后可按房间座位开局。默认关闭。关闭后卸下工具并结束当前棋局，已下载的棋盘项目仍保留。'),
   boardsHintMs: z.number().default(1000).description('辅助引擎每次分析的时长（毫秒），100–10000，默认 1000。只在下载了辅助引擎时生效。'),
   boardsPlayerName: z.string().default('').description('棋盘上你的名字。留空或只有空白时按 user。显示在棋盘你这一侧，并写进人落子后发给 AI 的那句话。'),
@@ -710,7 +712,7 @@ export function apply(ctx, config) {
     groupLabels, isOwned: toolOwnership.isOwned, getOwnedNames: toolOwnership.names,
     shouldDiscover: (sessionId) => !immersive.managesToolDiscovery(sessionId),
   })
-  const googleSchemas = createGoogleSchemaGuard(ctx)
+  const googleSchemas = createGoogleSchemaGuard(ctx, () => current)
   const stickers = createStickersFeature(ctx, () => current)
   const immersive = createImmersiveFeature(ctx, () => current, { dir: join(dataDir(), 'immersive'), pins: googleToolCap.pins })
   const crossSessionMemory = createCrossSessionFeature(ctx, () => current)

@@ -1,11 +1,12 @@
-import { test } from 'node:test'
+import { configureCwdPolicy } from './cwd.mjs'
+import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { noteCwdOptOut, resetCwdOptOutSessions, wrapSystemPromptForCwd, unwrapSystemPromptForCwd } from './cwd.mjs'
 import { applyGoogleToolSanitize, sanitizeGoogleRequest, wrapLlmForGoogleSchemas, unwrapLlmForGoogleSchemas } from '../google-schema/wrap.mjs'
 
 function markTestSession() {
   resetCwdOptOutSessions()
-  noteCwdOptOut({ contexts: [] }, { agent: { session: { id: 'test-no-tools', header: { agentPreset: 'lingsnow' },
+  noteCwdOptOut({ contexts: [] }, { agent: { session: { id: 'test-no-tools', header: { agentPreset: 'example_persona' },
     snapshotEvents: () => [{ type: 'agent-preset/selected', data: { agentPreset: 'first50-find-tools' } }] } } })
 }
 
@@ -79,9 +80,11 @@ test('late MCP registrations never enter the test preset assembly used by reques
   // The AgentLoop compares these lists to form tool-addition blocks.
   const previousNames = new Set(first.tools.map((tool) => tool.name))
   assert.deepEqual(second.tools.filter((tool) => !previousNames.has(tool.name)), [])
-  const normal = await service.assemble({ agent: { session: { id: 'normal', header: { agentPreset: 'lingsnow' } } } })
+  const normal = await service.assemble({ agent: { session: { id: 'normal', header: { agentPreset: 'example_persona' } } } })
   assert.equal(normal.tools, catalog)
   assert.equal(normal.tools.length, 6)
   unwrapSystemPromptForCwd(service)
   assert.equal(service.assemble, originalAssemble)
 })
+
+beforeEach(() => configureCwdPolicy({ cwdOptOutPresets: 'example_persona example_persona-chat guest claude chatgpt gemini grok', toolFreePresets: 'first50-find-tools' }))

@@ -148,7 +148,7 @@ async function roomMod(gameAiStreak = 60) {
     games,
     call: scriptedCall(seen),
     emit: () => {},
-    getRoomConfig: async () => ({ seats: resolveSeats({ chatroomSeats: seats }), userName: 'Shiro', gameAiStreak, budget: 10, maxTokens: 100, ownerId: '9000000001' }),
+    getRoomConfig: async () => ({ seats: resolveSeats({ chatroomSeats: seats }), userName: 'ExampleUser', gameAiStreak, budget: 10, maxTokens: 100, ownerId: '9000000001' }),
   })
   return { dir, store, room, mod, seen, games, seats }
 }
@@ -164,7 +164,7 @@ test('an AI turn calls only that member and does not spend the discussion budget
     const messages = await fx.store.readMessages(fx.room.id)
     assert.equal(messages.some((m) => m.kind === 'seat' && m.speaker?.id === 'gpt'), false)
     assert.equal(fx.mod.status(fx.room.id).task, null)
-    const prompt = JSON.stringify(buildPrompt({ seat: fx.seats[0], seats: fx.seats, userName: 'Shiro', messages }))
+    const prompt = JSON.stringify(buildPrompt({ seat: fx.seats[0], seats: fx.seats, userName: 'ExampleUser', messages }))
     assert.match(prompt, /轮到Claude了/)
   } finally {
     await rm(fx.dir, { recursive: true, force: true })
@@ -190,7 +190,7 @@ test('group text and a desktop click become room events and rotate the turn', ()
       game: 'gomoku', roomId: desk.id, engineFactory: factory, persist: false,
       seats: [
         { side: 'black', kind: 'ai', memberId: 'claude', name: 'Claude' },
-        { side: 'white', kind: 'human', local: true, name: 'Shiro' },
+        { side: 'white', kind: 'human', local: true, name: 'ExampleUser' },
       ],
     })
     await confirmSeat(`room:${desk.id}`, { local: true })
@@ -209,7 +209,7 @@ test('group text and a desktop click become room events and rotate the turn', ()
       await playBoard('B2', 'human', { key: `room:${desk.id}`, caller: { local: true } })
       await settle(fx.mod, desk.id)
       const deskMessages = await fx.store.readMessages(desk.id)
-      assert.ok(deskMessages.some((m) => m.kind === 'system' && m.game === true && /Shiro 下在了B2/.test(m.text)))
+      assert.ok(deskMessages.some((m) => m.kind === 'system' && m.game === true && /ExampleUser 下在了B2/.test(m.text)))
     } finally { off() }
   } finally {
     await rm(fx.dir, { recursive: true, force: true })
@@ -239,7 +239,7 @@ test('an AI streak pauses the match, and 继续 / 停止 stay out of the AI prom
     await fx.mod.post(fx.room.id, '停止', { owner: true, run: false })
     const messages = await fx.store.readMessages(fx.room.id)
     assert.equal(messages.some((m) => m.kind === 'user'), false)
-    const prompt = JSON.stringify(buildPrompt({ seat: fx.seats[0], seats: fx.seats, userName: 'Shiro', messages }))
+    const prompt = JSON.stringify(buildPrompt({ seat: fx.seats[0], seats: fx.seats, userName: 'ExampleUser', messages }))
     assert.doesNotMatch(prompt, /继续|停止|对局已暂停/)
     assert.match(prompt, /下在了H8/)
   } finally {
@@ -250,12 +250,12 @@ test('an AI streak pauses the match, and 继续 / 停止 stay out of the AI prom
 
 test('a chatroom UNO hides other hands, rejects the wrong seat, and will not deal before /start', () => withData(async () => {
   const seats = [
-    { kind: 'human', local: true, name: 'Shiro' },
+    { kind: 'human', local: true, name: 'ExampleUser' },
     { kind: 'ai', memberId: 'claude', name: 'Claude' },
     { kind: 'ai', memberId: 'gpt', name: 'GPT' },
     { kind: 'ai', memberId: 'deepseek', name: 'DeepSeek' },
   ]
-  const opened = await openCard({ game: 'uno', roomId: 'uno', skipSource: true, seed: 11, persist: false, roomSeats: seats, playerName: 'Shiro' })
+  const opened = await openCard({ game: 'uno', roomId: 'uno', skipSource: true, seed: 11, persist: false, roomSeats: seats, playerName: 'ExampleUser' })
   assert.equal(opened.mode, 'room')
   const key = 'room:uno'
   const views = ['claude', 'gpt', 'deepseek'].map((memberId) => lookCard(key, 'agent', { memberId }))
@@ -304,7 +304,7 @@ test('a chatroom UNO hides other hands, rejects the wrong seat, and will not dea
     await assert.rejects(() => playCard(key, legal[0], 'ai', { memberId: other }), /自己这一方/)
   }
 
-  const tools = createCardsTools({ getConfig: () => ({ cardsPlayerName: 'Shiro' }) })
+  const tools = createCardsTools({ getConfig: () => ({ cardsPlayerName: 'ExampleUser' }) })
   const open = tools.find((tool) => tool.name === 'card_open')
   const guest = { kind: 'human', telegramUserId: '7001', name: '客人' }
   const partner = { kind: 'ai', memberId: 'claude', name: 'Claude' }
@@ -312,7 +312,7 @@ test('a chatroom UNO hides other hands, rejects the wrong seat, and will not dea
   await assert.rejects(() => open.execute({ game: 'uno', seats: [guest, partner] }, { game: { roomId: 'dm', owner: true, caller: { kind: 'ai', memberId: 'claude' } } }), /\/start/)
   registerCardDm('7001', '9001')
   assert.deepEqual(missingCardDms([guest, partner]), [])
-  await openCard({ game: 'uno', roomId: 'dm', skipSource: true, seed: 4, persist: false, roomSeats: [guest, { kind: 'human', local: true, name: 'Shiro' }, partner], playerName: 'Shiro' })
+  await openCard({ game: 'uno', roomId: 'dm', skipSource: true, seed: 4, persist: false, roomSeats: [guest, { kind: 'human', local: true, name: 'ExampleUser' }, partner], playerName: 'ExampleUser' })
   const guestKey = 'room:dm'
   await confirmCardSeat(guestKey, { telegramUserId: '7001' })
   await confirmCardSeat(guestKey, { local: true })

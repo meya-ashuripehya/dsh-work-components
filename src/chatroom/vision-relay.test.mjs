@@ -16,18 +16,18 @@ const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000
 const fakeImages = () => { let n = 0; return { saveImage: async ({ data, mediaType }) => ({ attachmentId: `sha256:${++n}`, mediaType, bytes: data.length, width: 1, height: 1 }) } }
 const tc = (id, name, args) => ({ id, name, arguments: JSON.stringify(args) })
 const seats = resolveSeats({ chatroomSeats: [{ id: 'cl', name: 'Claude', provider: 'claude-vision', model: 'claude-sonnet-5-5' }, { id: 'ds', name: 'deepseek', provider: 'deepseek', model: 'deepseek-flash' }] })
-const imgMsg = { seq: 1, kind: 'user', speaker: { id: 'user', name: 'Shiro' }, status: 'ok', ts: '2026-10-15T08:40:45Z', text: 'Claude整的活多着呢', attachments: [{ id: 'a94d9e77d04e4', kind: 'image', name: 'photo-257.jpg', mediaType: 'image/jpeg', bytes: 10, width: 1280, height: 968, ref: { attachmentId: 'sha256:1', mediaType: 'image/jpeg', bytes: 10, width: 1280, height: 968 } }] }
+const imgMsg = { seq: 1, kind: 'user', speaker: { id: 'user', name: 'ExampleUser' }, status: 'ok', ts: '2026-10-15T08:40:45Z', text: 'Claude整的活多着呢', attachments: [{ id: 'a94d9e77d04e4', kind: 'image', name: 'photo-257.jpg', mediaType: 'image/jpeg', bytes: 10, width: 1280, height: 968, ref: { attachmentId: 'sha256:1', mediaType: 'image/jpeg', bytes: 10, width: 1280, height: 968 } }] }
 const meta = { a94d9e77d04e4: { id: 'a94d9e77d04e4', kind: 'image', description: 'A chat screenshot ending in a red notice "你的账号已被封禁".', describedBy: 'deepseek' } }
 
 test('relay (-vision twin) member: real image still attached, but its line carries the description and the rules explain the text-marker case', () => {
-  const p = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: [imgMsg], vision: true, visionRelay: true, attachmentMeta: meta })
+  const p = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: [imgMsg], vision: true, visionRelay: true, attachmentMeta: meta })
   const txt = JSON.stringify(p.messages)
   assert.deepEqual(p.realImages, ['a94d9e77d04e4'])
   assert.match(txt, /attached below; in case it reaches you only as a text marker, description by deepseek: A chat screenshot/)
   assert.match(p.system, /only as a text marker/)
   assert.match(p.system, /view_attachment\("a…", question\)/)
   // 原生识图成员不变
-  const n = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: [imgMsg], vision: true, attachmentMeta: meta })
+  const n = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: [imgMsg], vision: true, attachmentMeta: meta })
   assert.doesNotMatch(JSON.stringify(n.messages), /text marker/)
   assert.match(n.system, /You can see the recent pictures/)
 })
@@ -87,7 +87,7 @@ test('feature: ask path goes to a vision-capable member with the real image; rel
 })
 
 test("tool framing: fetching from the world's console; cards are answer sheets; failures stay 'blank'", () => {
-  const p = buildPrompt({ seat: seats[1], seats, userName: 'Shiro', messages: [], toolsInfo: { owner: true, finder: true, attachments: true } })
+  const p = buildPrompt({ seat: seats[1], seats, userName: 'ExampleUser', messages: [], toolsInfo: { owner: true, finder: true, attachments: true } })
   assert.match(p.system, /Using a tool means fetching something from the world's console; every fetch leaves a card in the chat: an answer sheet the world handed back/)
   assert.match(p.system, /A blank sheet just means that fetch didn't work/)
   assert.match(OPEN_CARD.description, /fetch from the world's console/)
@@ -97,7 +97,7 @@ test("tool framing: fetching from the world's console; cards are answer sheets; 
 test('room rules: no habitual stage-direction openers, home-not-meeting, casual roster header', async () => {
   const { roomRules } = await import('./transcript.mjs')
   const seats = [{ id: 'a', name: 'GPT', talents: '汇总意见', leader: true }, { id: 'b', name: 'Claude' }]
-  const s = roomRules({ seat: seats[1], seats, userName: 'Shiro', rules: '' })
+  const s = roomRules({ seat: seats[1], seats, userName: 'ExampleUser', rules: '' })
   assert.match(s, /Most messages need no \(action\)\. Don't open with a stage direction by habit, and never reuse a gesture you or others used in the last few messages\./)
   assert.match(s, /This is home, not a meeting: unless someone actually asks, don't weigh evidence, fact-check casual remarks, or sum things up — react, joke, tease\./)
   assert.match(s, /Who's home \(what people are good at matters when there's real work; in casual chat everyone just chats\):/)

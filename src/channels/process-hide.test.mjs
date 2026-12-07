@@ -35,7 +35,7 @@ describe('channels/process-hide', () => {
     setHiddenPredicate((sid) => sid === 'persona')
     const r = new Router()
     r.onSessionEvent({ id: 'persona' }, { type: 'a' })
-    r.onSessionEvent({ id: 'lingsnow' }, { type: 'b' })
+    r.onSessionEvent({ id: 'example_persona' }, { type: 'b' })
     assert.equal(r.seen[1].opts.showToolCalls, true)
     assert.equal(r.seen[1].opts.sendReasoning, true)
     assert.equal(r.replyOpts().showToolCalls, true) // 事件之外也不受影响

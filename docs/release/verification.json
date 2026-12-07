@@ -1,71 +1,97 @@
 {
   "status": "pass",
   "certified": false,
-  "version": "0.5.2",
-  "runtime": "@deepseek-ai/dsh@0.2.2-rc.5",
-  "node": "24.21.0",
-  "date": "2026-12-04",
-  "scope": "feature-labels-and-defaults",
-  "isolation": "Fresh temporary DSH_HOME and maturity profile; no existing credentials or user sessions.",
+  "version": "0.5.3",
+  "date": "2026-12-06",
+  "scope": "privacy-defaults-and-local-release-validation",
   "checks": {
-    "officialCliInstall": "pass",
-    "webHostBoot": "pass",
-    "settingsApi": 200,
-    "hiddenEnableDefaults": {
-      "gamebot-minecraftEnabled": false,
-      "gamebot-civilizationEnabled": false,
-      "chatroomEnabled": false,
-      "immersiveEnabled": false
-    },
-    "seatPoolDefaultSize": 0,
-    "hiddenShown": false,
-    "browserVisibleExperimentalLabels": 55,
-    "browserHiddenFeatureCardsAbsent": "pass",
-    "featurePolicyAndSearchTests": 12
+    "build": "pass",
+    "check": "pass",
+    "smoke": "pass",
+    "privacyDefaultRegressionTests": 3,
+    "tarballPrivacy": "pass",
+    "isolatedProductionInstall": "pass"
   },
+  "notRun": [
+    "interactive host lifecycle for 0.5.3",
+    "desktop UI Automation",
+    "model-backed end-to-end conversation"
+  ],
   "codeSha256": {
-    "lib/index.mjs": "7544510d8b33e666ac94ac6b80029a5232e421690d538e0d2a5bb8fdbe3b7a28",
-    "lib/client.js": "f2f6cbd16407637c15939c72d458a6c6f98ddc9105b67e1ffcfa914d6c6d8486",
-    "lib/channel-qq.mjs": "9339c83111c9a868a89f83a392a3713972c5b15c8fe139ea5c2b55528a2be65c",
-    "lib/channel-telegram.mjs": "ec1843f58190589385ff73ef13b88313d42d02587072394ebf77745fa8be41a1"
+    "lib/index.mjs": "ac5a0f9de20fd03ece4c9cbd0cfd48effb674f03a79a673691b8c5a78ee49781",
+    "lib/client.js": "252859adc697d8f3e9243357cc42ac7c5b70b66377854c4de198e52ae047470f",
+    "lib/channel-qq.mjs": "cae7918b5ed09be00f1785208e8af6602c06c5629c646ed5164f77c1e4069ab9",
+    "lib/channel-telegram.mjs": "689cabd9ff9529f2b0cc8a9c1c4213a581e9207accc89409f4e9971d62686ad0"
   },
-  "previousLifecycleEvidence": {
+  "previousReleaseEvidence": {
     "status": "pass",
     "certified": false,
     "version": "0.5.2",
     "runtime": "@deepseek-ai/dsh@0.2.2-rc.5",
     "node": "24.21.0",
-    "profile": "compliance",
+    "date": "2026-12-04",
+    "scope": "feature-labels-and-defaults",
+    "isolation": "Fresh temporary DSH_HOME and maturity profile; no existing credentials or user sessions.",
     "checks": {
       "officialCliInstall": "pass",
-      "composedBundle": "pass",
       "webHostBoot": "pass",
-      "browserInventoryRunning": "pass",
-      "settingsPage": "pass",
-      "settingsPersistenceAcrossReload": "pass",
-      "disableRemovesPluginApi": "pass",
-      "officialCliRemove": "pass",
-      "officialCliReinstall": "pass",
-      "reinstalledSettingsApi": 200
+      "settingsApi": 200,
+      "hiddenEnableDefaults": {
+        "gamebot-minecraftEnabled": false,
+        "gamebot-civilizationEnabled": false,
+        "chatroomEnabled": false,
+        "immersiveEnabled": false
+      },
+      "seatPoolDefaultSize": 0,
+      "hiddenShown": false,
+      "browserVisibleExperimentalLabels": 55,
+      "browserHiddenFeatureCardsAbsent": "pass",
+      "featurePolicyAndSearchTests": 12
+    },
+    "codeSha256": {
+      "lib/index.mjs": "7544510d8b33e666ac94ac6b80029a5232e421690d538e0d2a5bb8fdbe3b7a28",
+      "lib/client.js": "f2f6cbd16407637c15939c72d458a6c6f98ddc9105b67e1ffcfa914d6c6d8486",
+      "lib/channel-qq.mjs": "9339c83111c9a868a89f83a392a3713972c5b15c8fe139ea5c2b55528a2be65c",
+      "lib/channel-telegram.mjs": "ec1843f58190589385ff73ef13b88313d42d02587072394ebf77745fa8be41a1"
+    },
+    "previousLifecycleEvidence": {
+      "status": "pass",
+      "certified": false,
+      "version": "0.5.2",
+      "runtime": "@deepseek-ai/dsh@0.2.2-rc.5",
+      "node": "24.21.0",
+      "profile": "compliance",
+      "checks": {
+        "officialCliInstall": "pass",
+        "composedBundle": "pass",
+        "webHostBoot": "pass",
+        "browserInventoryRunning": "pass",
+        "settingsPage": "pass",
+        "settingsPersistenceAcrossReload": "pass",
+        "disableRemovesPluginApi": "pass",
+        "officialCliRemove": "pass",
+        "officialCliReinstall": "pass",
+        "reinstalledSettingsApi": 200
+      },
+      "notRun": [
+        "image and file card rendering",
+        "desktop broker UI Automation",
+        "model-backed end-to-end conversation"
+      ],
+      "scope": "isolated-host-basics",
+      "date": "2026-12-04",
+      "isolation": "Dedicated temporary DSH_HOME and profile; no existing user sessions, credentials or profiles used.",
+      "codeSha256": {
+        "lib/index.mjs": "650b260df78945ee7a3cee36fa6babf52855f1b4b788a78d5689d0bf46f501d9",
+        "lib/client.js": "1677bed25c3300510c43a689d8d8b37a9928b5fac736ab84b4f75f5bdd82b6a6",
+        "lib/channel-qq.mjs": "9339c83111c9a868a89f83a392a3713972c5b15c8fe139ea5c2b55528a2be65c",
+        "lib/channel-telegram.mjs": "ec1843f58190589385ff73ef13b88313d42d02587072394ebf77745fa8be41a1"
+      }
     },
     "notRun": [
       "image and file card rendering",
       "desktop broker UI Automation",
       "model-backed end-to-end conversation"
-    ],
-    "scope": "isolated-host-basics",
-    "date": "2026-12-04",
-    "isolation": "Dedicated temporary DSH_HOME and profile; no existing user sessions, credentials or profiles used.",
-    "codeSha256": {
-      "lib/index.mjs": "650b260df78945ee7a3cee36fa6babf52855f1b4b788a78d5689d0bf46f501d9",
-      "lib/client.js": "1677bed25c3300510c43a689d8d8b37a9928b5fac736ab84b4f75f5bdd82b6a6",
-      "lib/channel-qq.mjs": "9339c83111c9a868a89f83a392a3713972c5b15c8fe139ea5c2b55528a2be65c",
-      "lib/channel-telegram.mjs": "ec1843f58190589385ff73ef13b88313d42d02587072394ebf77745fa8be41a1"
-    }
-  },
-  "notRun": [
-    "image and file card rendering",
-    "desktop broker UI Automation",
-    "model-backed end-to-end conversation"
-  ]
+    ]
+  }
 }

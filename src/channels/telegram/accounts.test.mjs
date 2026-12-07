@@ -119,7 +119,7 @@ test('migration folds the legacy primary fields into a main row and keeps extras
     telegramPreset: 'deepseek',
     telegramGroupPreset: 'g1',
     telegramTokenRef: 'TELEGRAM_BOT_TOKEN',
-    telegramConversationRoutes: '9000000001:lingsnow',
+    telegramConversationRoutes: '9000000001:example_persona',
     telegramBots: [{ id: 'claude', preset: 'sonnet', provider: 'claude', model: 'claude-haiku-5-5', reasoningEffort: 'high' }],
   }
   const bots = migrateTelegramBots(cfg)
@@ -142,13 +142,13 @@ test('migration folds the legacy primary fields into a main row and keeps extras
 
 test('main stays editable except its id, and a saved main row wins over legacy aliases', () => {
   const bots = normalizeBots([
-    { id: 'MAIN', name: 'DeepSeek', preset: 'lingsnow', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high', tokenRef: 'TELEGRAM_BOT_TOKEN' },
+    { id: 'MAIN', name: 'DeepSeek', preset: 'example_persona', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high', tokenRef: 'TELEGRAM_BOT_TOKEN' },
     { id: 'chatgpt', preset: 'chatgpt', provider: 'gpt', model: 'gpt-6-sol' },
     { id: 'main', name: 'second' },
   ], { telegramPreset: 'old', telegramTokenRef: 'STALE_REF' })
   assert.equal(bots[0].id, 'main')
   assert.equal(bots[0].name, 'DeepSeek')
-  assert.equal(bots[0].preset, 'lingsnow')
+  assert.equal(bots[0].preset, 'example_persona')
   assert.equal(bots[0].tokenRef, 'TELEGRAM_BOT_TOKEN')
   assert.equal(bots[0].model, 'deepseek-flash')
   assert.deepEqual(bots.map((b) => b.id), ['main', 'chatgpt'])
@@ -162,7 +162,7 @@ test('main stays editable except its id, and a saved main row wins over legacy a
 test('account routes carry provider and model for every started bot, including main', () => {
   const accounts = resolveChannelAccounts({
     telegramBots: [
-      { id: 'main', name: 'DeepSeek', preset: 'lingsnow', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high', enabled: true },
+      { id: 'main', name: 'DeepSeek', preset: 'example_persona', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high', enabled: true },
       { id: 'chatgpt', preset: 'chatgpt', provider: 'gpt', model: 'gpt-6-sol', reasoningEffort: 'medium' },
       { id: 'grok', enabled: false, provider: 'xai', model: 'grok-4.3' },
     ],
@@ -181,18 +181,18 @@ test('account routes carry provider and model for every started bot, including m
   assert.deepEqual(accountRouteMap(started).chatgpt, {
     preset: 'chatgpt', provider: 'gpt', model: 'gpt-6-sol', reasoningEffort: 'medium',
   })
-  assert.equal(accountRouteLines(started), 'main:lingsnow\nchatgpt:chatgpt')
+  assert.equal(accountRouteLines(started), 'main:example_persona\nchatgpt:chatgpt')
 })
 
 test('harness config uses the first bot as default and ignores conversation overrides', () => {
   const account = {
-    main: { preset: 'lingsnow', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high' },
+    main: { preset: 'example_persona', provider: 'deepseek-official', model: 'deepseek-flash', reasoningEffort: 'high' },
     chatgpt: { preset: 'chatgpt', provider: 'gpt', model: 'gpt-6-sol' },
   }
   const cfg = harnessConfig({
     defaultRoute: account.chatgpt,
     accountRoutes: account,
-    conversationRoutes: '9000000001:lingsnow',
+    conversationRoutes: '9000000001:example_persona',
     channelRoutes: 'telegram:room',
   })
   assert.equal(cfg.agent.default.preset, 'chatgpt')

@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { writeSessionLog } from '../session-controls/zstd-log.mjs'
 import {
   CAPS,
-  DEFAULT_CONFIG,
   extractEventText,
   listPeers,
   loadBindings,
@@ -27,8 +26,10 @@ import {
 } from './person-profile.mjs'
 import { enrichInboundEvent } from './person-memory-inject.mjs'
 
-const QQ_OWNER = 'B4C6E62A8A0919E62678494F20F30530'
-const TG_OWNER = '6153059771'
+const QQ_OWNER = 'TEST_OWNER_OPEN_ID'
+const TG_OWNER = '9000000001'
+const DEFAULT_CONFIG = { enabled: true, ownerLinks: [{ id: 'test', telegramOwnerIds: [TG_OWNER], qqOwnerOpenIds: [QQ_OWNER], presets: ['example_persona'], includeChannels: ['qq', 'telegram'], shareGroups: true, chatroomShare: false, allowlistSessionIds: [], denylistSessionIds: [] }] }
+
 
 function fixtureBindings() {
   return {
@@ -36,25 +37,25 @@ function fixtureBindings() {
       channelId: 'telegram', accountId: 'main', conversationId: TG_OWNER,
       conversationType: 'dm', senderId: TG_OWNER,
       sessionId: 'ch-tg-dm', durability: 'durable',
-      route: { preset: 'lingsnow' }, schemaVersion: 3, updatedAt: 300,
+      route: { preset: 'example_persona' }, schemaVersion: 3, updatedAt: 300,
     },
     [`qq:main:${QQ_OWNER}`]: {
       channelId: 'qq', accountId: 'main', conversationId: QQ_OWNER,
       conversationType: 'dm', senderId: QQ_OWNER,
       sessionId: 'ch-qq-dm', durability: 'durable',
-      route: { preset: 'lingsnow' }, schemaVersion: 3, updatedAt: 200,
+      route: { preset: 'example_persona' }, schemaVersion: 3, updatedAt: 200,
     },
     'telegram:main:-1003435238151': {
       channelId: 'telegram', accountId: 'main', conversationId: '-1003435238151',
       conversationType: 'group', senderId: TG_OWNER,
       sessionId: 'ch-tg-group', durability: 'durable',
-      route: { preset: 'lingsnow' }, schemaVersion: 3, updatedAt: 400,
+      route: { preset: 'example_persona' }, schemaVersion: 3, updatedAt: 400,
     },
     'telegram:main:-1003435238151:40': {
       channelId: 'telegram', accountId: 'main', conversationId: '-1003435238151',
       conversationType: 'group', threadId: '40', senderId: TG_OWNER,
       sessionId: 'ch-tg-thread', durability: 'durable',
-      route: { preset: 'lingsnow' }, schemaVersion: 3, updatedAt: 350,
+      route: { preset: 'example_persona' }, schemaVersion: 3, updatedAt: 350,
     },
     [`telegram:chatgpt:${TG_OWNER}`]: {
       channelId: 'telegram', accountId: 'chatgpt', conversationId: TG_OWNER,
@@ -136,7 +137,7 @@ test('listPeers labels person vs group and peer id', () => {
   })
   assert.equal(out.error, false)
   assert.match(out.text, /telegram · group · peer=-1003435238151/)
-  assert.match(out.text, /telegram · person · peer=6153059771/)
+  assert.match(out.text, /telegram · person · peer=9000000001/)
   assert.ok(out.peers.every((p) => p.personGroup === 'person' || p.personGroup === 'group'))
   assert.ok(out.peers.every((p) => p.peerId))
 })
@@ -150,7 +151,7 @@ test('searchPeers finds across channels with labels; strips tokens; skips reason
   await mkdir(sessions['ch-tg-dm'], { recursive: true })
   await mkdir(sessions['ch-tg-group'], { recursive: true })
 
-  const header = { type: 'session', version: 4, id: 'x', agentPreset: 'lingsnow' }
+  const header = { type: 'session', version: 4, id: 'x', agentPreset: 'example_persona' }
   writeSessionLog(join(sessions['ch-tg-dm'], 'session.v4.jsonl.zstd'), { ...header, id: 'ch-tg-dm' }, [
     {
       type: 'user/message', seq: 1, time: 1_700_000_000_000,
@@ -196,7 +197,7 @@ test('searchPeers finds across channels with labels; strips tokens; skips reason
     })
     assert.equal(out.error, false)
     assert.match(out.text, /Peers searched/)
-    assert.match(out.text, /telegram person(?: name=\S+)? peer=6153059771/)
+    assert.match(out.text, /telegram person(?: name=\S+)? peer=9000000001/)
     assert.match(out.text, /telegram group peer=-1003435238151/)
     assert.match(out.text, /上海/)
     assert.match(out.text, /改期/)
@@ -212,7 +213,7 @@ test('searchPeers finds across channels with labels; strips tokens; skips reason
       findSessionLogPath,
     })
     assert.match(onlyGroup.text, /group peer=-1003435238151/)
-    assert.doesNotMatch(onlyGroup.text, /person peer=6153059771/)
+    assert.doesNotMatch(onlyGroup.text, /person peer=9000000001/)
 
     const refuseSelf = searchPeers({ sessionId: 'ch-qq-dm', query: 'x' }, {
       bindings: fixtureBindings(),
@@ -312,37 +313,37 @@ test('loadBindings returns object for missing file', async () => {
 test('parseAliasMap line + json forms', () => {
   const rows = parseAliasMap(`
 # comment
-telegram 6153059771 Shiro
-qq B4C6E62A8A0919E62678494F20F30530 雪
+telegram 9000000001 ExampleUser
+qq TEST_OWNER_OPEN_ID 雪
 telegram -1003435238151 家庭群 group
 telegram:999=AliasNine
 {"channel":"telegram","peerId":"111","name":"壹"}
 `)
   assert.equal(rows.length, 5)
-  assert.equal(rows[0].name, 'Shiro')
+  assert.equal(rows[0].name, 'ExampleUser')
   assert.equal(rows[2].conversationType, 'group')
   assert.equal(rows[3].peerId, '999')
   assert.equal(rows[4].name, '壹')
 })
 
 test('resolveDisplayName priority: manual > learned > live > raw', () => {
-  const aliases = parseAliasMap('telegram 6153059771 ManualName')
+  const aliases = parseAliasMap('telegram 9000000001 ManualName')
   assert.equal(resolveDisplayName({
-    channel: 'telegram', peerId: '6153059771',
-    aliases, learned: { 'telegram:6153059771': 'Learned' }, liveName: 'Live',
+    channel: 'telegram', peerId: '9000000001',
+    aliases, learned: { 'telegram:9000000001': 'Learned' }, liveName: 'Live',
   }), 'ManualName')
   assert.equal(resolveDisplayName({
-    channel: 'telegram', peerId: '6153059771',
-    aliases: [], learned: { 'telegram:6153059771': 'Learned' }, liveName: 'Live',
+    channel: 'telegram', peerId: '9000000001',
+    aliases: [], learned: { 'telegram:9000000001': 'Learned' }, liveName: 'Live',
   }), 'Learned')
   assert.equal(resolveDisplayName({
-    channel: 'telegram', peerId: '6153059771',
+    channel: 'telegram', peerId: '9000000001',
     aliases: [], learned: {}, liveName: 'Live',
   }), 'Live')
   assert.equal(resolveDisplayName({
-    channel: 'telegram', peerId: '6153059771',
+    channel: 'telegram', peerId: '9000000001',
     aliases: [], learned: {}, liveName: '',
-  }), '6153059771')
+  }), '9000000001')
 })
 
 test('listPeers shows manual alias name', () => {
@@ -350,49 +351,49 @@ test('listPeers shows manual alias name', () => {
     bindings: fixtureBindings(),
     config: {
       ...DEFAULT_CONFIG,
-      aliases: parseAliasMap('telegram 6153059771 Shiro'),
+      aliases: parseAliasMap('telegram 9000000001 ExampleUser'),
       skipLearned: true,
       learned: {},
     },
     callerSessionId: 'ch-qq-dm',
   })
   assert.equal(out.error, false)
-  assert.match(out.text, /name=Shiro/)
+  assert.match(out.text, /name=ExampleUser/)
   const dm = out.peers.find((p) => p.sessionId === 'ch-tg-dm')
-  assert.equal(dm.displayName, 'Shiro')
+  assert.equal(dm.displayName, 'ExampleUser')
 })
 
 test('buildPersonSummary capped and includes name', () => {
   const s = buildPersonSummary({
     channel: 'telegram',
-    peerId: '6153059771',
+    peerId: '9000000001',
     conversationType: 'dm',
-    senderId: '6153059771',
-    liveName: 'Shiro',
+    senderId: '9000000001',
+    liveName: 'ExampleUser',
     aliases: [],
     learned: {},
     link: DEFAULT_CONFIG.ownerLinks[0],
   })
   assert.match(s, /\[person-memory\]/)
-  assert.match(s, /name=Shiro/)
+  assert.match(s, /name=ExampleUser/)
   assert.match(s, /role=owner/)
   assert.ok(s.length <= 420)
 })
 
 test('extractNamesFromMessages reads person-memory and name= prefix', () => {
   const map = extractNamesFromMessages([
-    { text: '[person-memory] channel=telegram kind=person peer=6153059771 name=Shiro | x' },
-    { text: '[channel=qq sender=B4C6E62A8A0919E62678494F20F30530 name=雪 message=1] hi' },
+    { text: '[person-memory] channel=telegram kind=person peer=9000000001 name=ExampleUser | x' },
+    { text: '[channel=qq sender=TEST_OWNER_OPEN_ID name=雪 message=1] hi' },
   ])
-  assert.equal(map.get('telegram:6153059771'), 'Shiro')
-  assert.equal(map.get('qq:B4C6E62A8A0919E62678494F20F30530'), '雪')
+  assert.equal(map.get('telegram:9000000001'), 'ExampleUser')
+  assert.equal(map.get('qq:TEST_OWNER_OPEN_ID'), '雪')
 })
 
 test('enrichInboundEvent hangs person-memory on inbound prefix, keeps body', () => {
   const event = {
     channel: 'telegram',
-    conversation: { id: '6153059771', type: 'dm' },
-    sender: { id: '6153059771', name: 'Shiro' },
+    conversation: { id: '9000000001', type: 'dm' },
+    sender: { id: '9000000001', name: 'ExampleUser' },
     message: { id: '1', content: [{ type: 'text', text: 'hello' }] },
   }
   const out = enrichInboundEvent(event, {
@@ -402,7 +403,7 @@ test('enrichInboundEvent hangs person-memory on inbound prefix, keeps body', () 
     config: { crossSessionMemoryEnabled: true },
   })
   assert.match(String(out.__dshInboundPrefix || ''), /\[person-memory\]/)
-  assert.match(String(out.__dshInboundPrefix || ''), /name=Shiro/)
+  assert.match(String(out.__dshInboundPrefix || ''), /name=ExampleUser/)
   const texts = out.message.content.filter((b) => b?.type === 'text').map((b) => b.text)
   assert.equal(texts.join(''), 'hello')
   assert.ok(!texts.some((t) => String(t).includes('[person-memory]')), 'must not prepend onto message body')
@@ -415,7 +416,7 @@ test('searchPeers does not read a session outside the caller preset circle', () 
     'telegram:main:owner': {
       channelId: 'telegram', accountId: 'main', conversationId: 'owner',
       conversationType: 'dm', senderId: 'owner', sessionId: 'session-owner',
-      durability: 'durable', route: { preset: 'lingsnow' }, schemaVersion: 3, updatedAt: 1,
+      durability: 'durable', route: { preset: 'example_persona' }, schemaVersion: 3, updatedAt: 1,
     },
     'telegram:main:other': {
       channelId: 'telegram', accountId: 'main', conversationId: 'other',

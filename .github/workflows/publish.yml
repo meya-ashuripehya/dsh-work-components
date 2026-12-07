@@ -93,10 +93,12 @@ jobs:
           set -euo pipefail
           TAG="$GITHUB_REF_NAME"
           cp broker-build/DSHDesktopBroker.exe artifacts/DSHDesktopBroker-win-x64.exe
+          TGZ=$(tr -d '\r' < artifacts/tgz-path.txt)
+          (cd artifacts && sha256sum "$(basename "$TGZ")" > "$(basename "$TGZ").sha256")
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" artifacts/DSHDesktopBroker-win-x64.exe --clobber
+            gh release upload "$TAG" artifacts/DSHDesktopBroker-win-x64.exe "$TGZ" "$TGZ.sha256" --clobber
           else
-            gh release create "$TAG" artifacts/DSHDesktopBroker-win-x64.exe --draft --title "$TAG" --notes "Draft. The npm package is published only after this asset matches the tarball manifest."
+            gh release create "$TAG" artifacts/DSHDesktopBroker-win-x64.exe "$TGZ" "$TGZ.sha256" --draft --title "$TAG" --notes "Privacy cleanup: no bundled personal owner identities or persona defaults; cross-session memory and group sharing require explicit opt-in. Includes the verified npm tarball, checksum and matching desktop broker."
           fi
           rm -rf release-readback
           mkdir release-readback

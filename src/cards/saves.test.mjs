@@ -39,7 +39,7 @@ test('saves stay inside one conversation: resume, reset, and lastResult', async 
   const tg = contextKey({ origin: chat })
   const tgOther = contextKey({ origin: otherThread })
   try {
-    const opened = await openSession({ skipSource: true, seed: playable.seed, sessionId: 'desk-a', persist: true, playerName: 'Shiro' })
+    const opened = await openSession({ skipSource: true, seed: playable.seed, sessionId: 'desk-a', persist: true, playerName: 'ExampleUser' })
     assert.equal(opened.revealed, false)
     assert.deepEqual(opened.dealer[1], { hidden: true })
     assert.equal(JSON.stringify(opened.dealer).includes(playable.hole), false)

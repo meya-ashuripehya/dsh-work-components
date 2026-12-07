@@ -100,17 +100,17 @@ test('scheduler: staleness verdicts', () => {
 
 test('transcript: role rules, roster with talents/preferences, tool output visible to everyone, leader instructions', () => {
   const msgs = [
-    { seq: 1, kind: 'user', speaker: { id: 'user', name: 'Shiro' }, text: '设计一下', status: 'ok' },
+    { seq: 1, kind: 'user', speaker: { id: 'user', name: 'ExampleUser' }, text: '设计一下', status: 'ok' },
     { seq: 2, kind: 'tool', tool: 'cursor_handoff', speaker: { id: 'gpt', name: 'GPT' }, text: 'done', data: { ok: true, diffStat: '1 file changed' }, status: 'ok' },
   ]
-  const p = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'Shiro', messages: msgs, mainName: 'DeepSeek' })
+  const p = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'ExampleUser', messages: msgs, mainName: 'DeepSeek' })
   assert.match(p.system, /shared house/); assert.match(p.system, /in character/); assert.match(p.system, /Reply in Chinese/)
   assert.ok(!/planning|NOT the implementer|budget|turns? used/i.test(p.system))
   assert.match(p.system, /Don't rewrite this computer \(shell, file writes, settings, desktop control\)/)
   assert.match(p.system, /Reading, searching, drafting, cards, and other non-destructive room tools are fine/)
-  assert.ok(!/This task was raised by Shiro \(the owner\)/.test(p.system))
-  const ownerPrompt = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'Shiro', messages: msgs, mainName: 'DeepSeek', toolsInfo: { owner: true } })
-  assert.match(ownerPrompt.system, /This task was raised by Shiro \(the owner\): you may use tools that change the computer/)
+  assert.ok(!/This task was raised by ExampleUser \(the owner\)/.test(p.system))
+  const ownerPrompt = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'ExampleUser', messages: msgs, mainName: 'DeepSeek', toolsInfo: { owner: true } })
+  assert.match(ownerPrompt.system, /This task was raised by ExampleUser \(the owner\): you may use tools that change the computer/)
   assert.ok(!/Don't rewrite this computer/.test(ownerPrompt.system))
   assert.match(p.system, /- DeepSeek — good at 中文写作, 数学; likes 算法; stays out of 政治/)
   assert.match(p.system, /- DeepSeek answers first this time\./)
@@ -118,7 +118,7 @@ test('transcript: role rules, roster with talents/preferences, tool output visib
   assert.ok(!/view_attachment|Pictures|Tools are optional/.test(p.system)) // 没有图片 / 工具时不提
   assert.match(p.messages[0].content, /\[tool:cursor_handoff by GPT\] done\n\{"ok":true,"diffStat":"1 file changed"\}/)
   assert.ok(!/cursor_handoff with action/.test(p.system))
-  assert.match(buildPrompt({ seat: SEATS[2], seats: SEATS, userName: 'Shiro', messages: msgs }).system, /You also write the Cursor task briefs/)
+  assert.match(buildPrompt({ seat: SEATS[2], seats: SEATS, userName: 'ExampleUser', messages: msgs }).system, /You also write the Cursor task briefs/)
 })
 
 // ── 主持人（端到端，模拟模型 / Telegram / Cursor）──
@@ -149,7 +149,7 @@ function fixture({ script = {}, budget = 10, seats = SEATS, runCursor, hooks = {
       typing: (seat) => { typing.push(['start', seat.id]); return () => typing.push(['stop', seat.id]) },
       relay: async (seat, _room, text, o) => { relayed.push({ seat: seat?.id || null, text, prefix: o?.prefixName }); return [] },
     }
-    const mod = createModerator({ store, call, tg, runCursor, getRoomConfig: () => ({ seats, userName: 'Shiro', maxTokens: 100, budget, defaultMain: 'deepseek', cursorRepo: dir }) })
+    const mod = createModerator({ store, call, tg, runCursor, getRoomConfig: () => ({ seats, userName: 'ExampleUser', maxTokens: 100, budget, defaultMain: 'deepseek', cursorRepo: dir }) })
     return { dir, store, room, mod, seen, relayed, typing, maxActive: () => maxActive, done: () => rm(dir, { recursive: true, force: true }) }
   })()
 }
@@ -166,7 +166,7 @@ test('moderator: DeepSeek main by default, others polled one at a time, PASS sil
     assert.ok(!f.relayed.some((r) => /PASS/.test(r.text)))
     // 本地用户经默认主答席位转发（前缀仍是用户名）；其后才是各席位自己的回复。
     assert.equal(f.relayed[0].seat, 'deepseek')
-    assert.equal(f.relayed[0].prefix, 'Shiro')
+    assert.equal(f.relayed[0].prefix, 'ExampleUser')
     assert.equal(f.relayed[0].text, '你好')
     assert.deepEqual(f.relayed.slice(1).map((r) => r.seat), ['deepseek', 'gpt'])
     assert.ok(msgs.filter((m) => m.kind === 'seat').every((m) => typeof m.basedOn === 'number'))
@@ -307,7 +307,7 @@ test('moderator: GPT leader cursor_handoff (native tool call) → brief awaiting
     assert.match(tgLine, /已完成，退出码 0；1 file changed/); assert.ok(!tgLine.includes('\n'))
     assert.ok(!f.relayed.some((r) => /交卷/.test(r.text)))
     // 卡片对所有 AI 可见（无结果文件时报告直接进提示词），交卷提示也可见
-    const p = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'Shiro', messages: msgs })
+    const p = buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'ExampleUser', messages: msgs })
     const all = p.messages.map((x) => x.content).join('\n')
     assert.match(all, /\[card by GPT · Cursor 任务 #[^\]]*已完成\][\s\S]*Done\./)
     assert.match(all, /handed in its sheet/)
@@ -360,7 +360,7 @@ function require_spawn() { return nodeSpawn }
 test('telegram bots: relay via each AI\'s own bot, fallback with name prefix, typing, single ingest bot, bound chats only, own bots ignored; shared token delegates to channel', async () => {
   const calls = []
   const updates = [
-    { update_id: 1, message: { message_id: 1, chat: { id: -1001, type: 'supergroup' }, from: { id: 9000000001, first_name: 'Shiro' }, text: '大家好' } },
+    { update_id: 1, message: { message_id: 1, chat: { id: -1001, type: 'supergroup' }, from: { id: 9000000001, first_name: 'ExampleUser' }, text: '大家好' } },
     { update_id: 2, message: { message_id: 2, chat: { id: -999, type: 'group' }, from: { id: 5, first_name: 'X' }, text: '别的群' } },
     { update_id: 3, message: { message_id: 3, chat: { id: -1001, type: 'supergroup' }, from: { id: 111, is_bot: true, first_name: 'DS' }, text: '我自己的' } },
   ]
@@ -439,13 +439,13 @@ test('intake routing: my_chat_member and unbound messages are only discovered, n
   await bots.check(seats[0])
   bots.setBound(() => new Set(['-1002']))
   const g = { id: -1001, type: 'supergroup', title: '测试群' }
-  await bots.handleUpdate({ update_id: 1, my_chat_member: { chat: g, from: { id: 9000000001, first_name: 'Shiro' }, date: 1760000000, new_chat_member: { status: 'member' } } })
+  await bots.handleUpdate({ update_id: 1, my_chat_member: { chat: g, from: { id: 9000000001, first_name: 'ExampleUser' }, date: 1760000000, new_chat_member: { status: 'member' } } })
   await bots.handleUpdate({ update_id: 2, message: { chat: g, from: { id: 5, first_name: 'X' }, text: '未绑定群的消息', date: 1760000001 } })
   await bots.handleUpdate({ update_id: 3, message: { chat: g, from: { id: 9000000001 }, text: '/bind 圆桌' } })
   await bots.handleUpdate({ update_id: 4, message: { chat: { id: -1002, type: 'group', title: 'B' }, from: { id: 7 }, text: '已绑定群' } })
   await bots.handleUpdate({ update_id: 5, message: { chat: { id: 42, type: 'private' }, from: { id: 42 }, text: '私聊' } })
   assert.deepEqual(seen.disc.map((d) => `${d.chatId}:${d.via}:${d.title}`), ['-1001:my_chat_member:测试群', '-1001:message:测试群', '-1001:message:测试群'])
-  assert.equal(seen.disc[0].addedBy, 'Shiro'); assert.equal(seen.disc[0].addedById, '9000000001')
+  assert.equal(seen.disc[0].addedBy, 'ExampleUser'); assert.equal(seen.disc[0].addedById, '9000000001')
   assert.deepEqual(seen.cmd.map((c) => `${c.cmd}:${c.arg}:${c.chatId}:${c.bound}`), ['bind:圆桌:-1001:false'])
   assert.deepEqual(seen.in.map((u) => `${u.chatId}:${u.text}`), ['-1002:已绑定群'])
 })
@@ -463,7 +463,7 @@ test('feature: discovered list (lossless JSON), owner-only /bind and /unbind wit
   }
   try {
     const room = await feat.store.createRoom({ title: '圆桌' })
-    await feat.discovered.record({ chatId: '-1001001', title: '测试群', type: 'supergroup', via: 'my_chat_member', addedBy: 'Shiro', addedById: '9000000001', active: true })
+    await feat.discovered.record({ chatId: '-1001001', title: '测试群', type: 'supergroup', via: 'my_chat_member', addedBy: 'ExampleUser', addedById: '9000000001', active: true })
     await feat.discovered.record({ chatId: '-1003003', title: '另一个群', via: 'message', active: true })
     let list = (await call('GET', '/chatroom/discovered')).json.groups
     assert.deepEqual(list.map((g) => `${g.chatId}:${g.status}`).sort(), ['-1001001:new', '-1003003:new'])
@@ -551,7 +551,7 @@ test('chatroom may share a channel bot token: polls when channel does not own it
   assert.equal(st2.mode, 'delegated')
   await rawHub.publish(tokens.CHATROOM_BOT_DEEPSEEK_TOKEN, {
     update_id: 9,
-    message: { message_id: 90, chat: { id: -1001, type: 'supergroup' }, from: { id: 9000000001, first_name: 'Shiro' }, text: '委托来的' },
+    message: { message_id: 90, chat: { id: -1001, type: 'supergroup' }, from: { id: 9000000001, first_name: 'ExampleUser' }, text: '委托来的' },
   }, { accountId: 'main' })
   await new Promise((r) => setTimeout(r, 20))
   assert.deepEqual(inbound.map((u) => u.text), ['委托来的'])

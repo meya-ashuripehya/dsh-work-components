@@ -7,16 +7,24 @@
 export const CWD_CONTEXT_NAME = 'working-directory:current'
 const CLEARED_SNIPPET = 'Current runtime context: none.'
 
-export const CWD_OPT_OUT_PRESETS = new Set([
-  'lingsnow',
-  'lingsnow-chat',
-  'guest',
-  'first50-find-tools',
-  'claude',
-  'chatgpt',
-  'gemini',
-  'grok',
-])
+export const CWD_OPT_OUT_PRESETS = new Set()
+const toolFreePresets = new Set()
+
+/** Preset exceptions belong to local settings; published defaults are empty. */
+export function configureCwdPolicy(config = {}) {
+  const names = (value) => String(value || '').split(/[\s,，;；]+/).filter(Boolean)
+  const cwd = names(config.cwdOptOutPresets)
+  const tools = names(config.toolFreePresets)
+  const next = [...new Set([...cwd, ...tools])]
+  const unchanged = next.length === CWD_OPT_OUT_PRESETS.size && next.every((id) => CWD_OPT_OUT_PRESETS.has(id))
+    && tools.length === toolFreePresets.size && tools.every((id) => toolFreePresets.has(id))
+  if (unchanged) return
+  CWD_OPT_OUT_PRESETS.clear()
+  toolFreePresets.clear()
+  next.forEach((id) => CWD_OPT_OUT_PRESETS.add(id))
+  tools.forEach((id) => toolFreePresets.add(id))
+  resetCwdOptOutSessions()
+}
 
 const optedOutSessions = new Set()
 const toolFreeSessions = new Set()
@@ -71,7 +79,7 @@ function remember(session) {
   for (const id of ids) {
     if (id != null && id !== '') {
       optedOutSessions.add(String(id))
-      if (currentSessionPreset(session) === 'first50-find-tools') toolFreeSessions.add(String(id))
+      if (toolFreePresets.has(currentSessionPreset(session))) toolFreeSessions.add(String(id))
       else toolFreeSessions.delete(String(id))
     }
   }
@@ -154,7 +162,7 @@ export function wrapSystemPromptForCwd(systemPrompt) {
   const originalAssemble = systemPrompt.assemble
   async function assemble(context, ...args) {
     const result = await originalAssemble.call(this, context, ...args)
-    if (presetOf(context) !== 'first50-find-tools') return result
+    if (!toolFreePresets.has(presetOf(context))) return result
     remember(context?.agent?.session)
     // AgentLoop derives request/header and tool-registry messages from this list.
     // Strip here before those events are committed, including on later turns.
@@ -167,7 +175,7 @@ export function wrapSystemPromptForCwd(systemPrompt) {
     // refreshContext 返回新的 assembly；保留已接受的提示及其他上下文。
     const out = { ...result }
     stripCwdContext(out)
-    if (presetOf(context) === 'first50-find-tools' && out.tools?.length) out.tools = []
+    if (toolFreePresets.has(presetOf(context)) && out.tools?.length) out.tools = []
     return out
   }
   systemPrompt.refreshContext = refreshContext

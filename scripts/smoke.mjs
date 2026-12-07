@@ -261,9 +261,9 @@ console.log('settings secrets masked: GET hides, mask round-trip keeps, empty cl
     },
   }
   services.agentPresets = {
-    defaultId: 'lingsnow',
-    list: async () => [{ id: 'lingsnow', name: 'Deepseek大人' }, { id: 'guest', name: '访客' }],
-    readDocument: async (id) => ({ agentPreset: id, content: id === 'lingsnow' ? "- name: '@deepseek-ai/dsh-persona'\n  config:\n    prefix: 你是凌雪。\n" : '[]\n' }),
+    defaultId: 'example_persona',
+    list: async () => [{ id: 'example_persona', name: 'Deepseek大人' }, { id: 'guest', name: '访客' }],
+    readDocument: async (id) => ({ agentPreset: id, content: id === 'example_persona' ? "- name: '@deepseek-ai/dsh-persona'\n  config:\n    prefix: 你是凌雪。\n" : '[]\n' }),
   }
   await new Promise((r) => setTimeout(r, 50)) // 启动时的迁移写盘
   const settingsText = readFileSync(process.env.DSH_WORKBENCH_SETTINGS_FILE, 'utf8')
@@ -273,12 +273,12 @@ console.log('settings secrets masked: GET hides, mask round-trip keeps, empty cl
   const rejected = await call('POST', { chatroomEnabled: true, chatroomGrokApiKey: legacyChatroomKey, chatroomSeats: [] })
   if (rejected.text.includes(legacyChatroomKey) || rejected.json.value.chatroomSeats.length !== 1) throw new Error('/settings accepted legacy chatroom key or clobbered seats')
   const cat = (await call('GET', undefined, '/chatroom/catalog')).json
-  if (cat.llm.providers.map((p) => p.id + ':' + p.models.map((m) => m.id)).join(',') !== 'deepseek:deepseek-flash,xai:grok-4.7' || cat.llm.dormant[0]?.id !== 'openai' || cat.presets.defaultId !== 'lingsnow') throw new Error('chatroom catalog unexpected: ' + JSON.stringify(cat))
+  if (cat.llm.providers.map((p) => p.id + ':' + p.models.map((m) => m.id)).join(',') !== 'deepseek:deepseek-flash,xai:grok-4.7' || cat.llm.dormant[0]?.id !== 'openai' || cat.presets.defaultId !== 'example_persona') throw new Error('chatroom catalog unexpected: ' + JSON.stringify(cat))
   const pres = (await call('GET', undefined, '/dsh/presets')).json
-  if (pres.presets.map((p) => p.id).join(',') !== 'lingsnow,guest') throw new Error('/dsh/presets unexpected')
+  if (pres.presets.map((p) => p.id).join(',') !== 'example_persona,guest') throw new Error('/dsh/presets unexpected')
   const seats = (await call('PUT', { seats: [
     { id: 'grok', name: 'Grok', provider: 'xai', model: 'grok-4.7', enabled: true },
-    { id: 'ds', name: '凌雪', provider: 'deepseek', model: 'deepseek-flash', preset: 'lingsnow', enabled: true },
+    { id: 'ds', name: '凌雪', provider: 'deepseek', model: 'deepseek-flash', preset: 'example_persona', enabled: true },
     { id: 'gpt', name: 'GPT', provider: 'openai', model: 'gpt-x', enabled: false },
   ] }, '/chatroom/seats')).json
   if (seats.seats.map((x) => `${x.id}:${x.ready}`).join(',') !== 'grok:true,ds:true,gpt:false') throw new Error('chatroom seats overview unexpected: ' + JSON.stringify(seats.seats))
@@ -376,13 +376,13 @@ console.log('settings secrets masked: GET hides, mask round-trip keeps, empty cl
   let rejected = false
   try { rt.buildAccessPolicy(null, '10001', '', { policy: 'allowlist', chatIds: 'not-an-id', requireMention: true, senderPolicy: 'open' }) } catch { rejected = true }
   if (!rejected) throw new Error('invalid group id should throw')
-  const routes = rt.parseRouteMap('telegram:guest, qq:guest\n123456789:lingsnow')
-  if (routes.telegram?.preset !== 'guest' || routes['123456789']?.preset !== 'lingsnow') throw new Error('parseRouteMap mismatch')
+  const routes = rt.parseRouteMap('telegram:guest, qq:guest\n123456789:example_persona')
+  if (routes.telegram?.preset !== 'guest' || routes['123456789']?.preset !== 'example_persona') throw new Error('parseRouteMap mismatch')
   const hc = rt.harnessConfig({
-    inboundPreempt: true, preset: 'lingsnow', includeMetadataPrefix: true, routingMode: 'conversation',
-    channelRoutes: 'telegram:guest, qq:guest, weixin:guest', conversationRoutes: 'B4C6E62A8A0919E62678494F20F30530:lingsnow, 123456789:lingsnow',
+    inboundPreempt: true, preset: 'example_persona', includeMetadataPrefix: true, routingMode: 'conversation',
+    channelRoutes: 'telegram:guest, qq:guest, weixin:guest', conversationRoutes: 'TEST_OWNER_OPEN_ID:example_persona, 123456789:example_persona',
   })
-  if (!hc.includeMetadataPrefix || hc.agent?.default?.preset !== 'lingsnow' || hc.routing?.mode !== 'conversation') throw new Error('harnessConfig migration mismatch')
+  if (!hc.includeMetadataPrefix || hc.agent?.default?.preset !== 'example_persona' || hc.routing?.mode !== 'conversation') throw new Error('harnessConfig migration mismatch')
   // 会话级覆盖固定为空：不让某一会话的预设压过各机器人自己的路由。parseRouteMap 仍能解析这类行，但 harnessConfig 不采用。
   const conv = hc.routing.overrides.conversation || {}
   if (hc.routing.overrides.channel.telegram.preset !== 'guest' || Object.keys(conv).length !== 0) throw new Error('harnessConfig routes mismatch: ' + JSON.stringify(hc.routing.overrides))

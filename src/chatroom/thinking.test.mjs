@@ -64,7 +64,7 @@ async function setup(dir, script) {
   const events = []
   const relays = []
   const tg = { typing: () => () => {}, relay: async (seat, _r, text) => { relays.push({ seat: seat?.id || null, text: String(text) }); return [] }, relayAttachments: async (_s, _r, m) => { relays.push({ text: JSON.stringify(m) }); return [] } }
-  const cfg = { seats: SEATS, userName: 'Shiro', budget: 4, maxTokens: 100, ownerId: '1', defaultMain: 'ds', tools: {} }
+  const cfg = { seats: SEATS, userName: 'ExampleUser', budget: 4, maxTokens: 100, ownerId: '1', defaultMain: 'ds', tools: {} }
   const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, tg, emit: (_, e) => events.push(e) })
   const room = await store.createRoom({ title: 'think' })
   await toolkit.toolsets.add(room.id, ['read_file'], { max: 10, by: 'test' })
@@ -101,7 +101,7 @@ test('thinking: aggregated across tool steps into thinking.jsonl; message only c
     assert.ok(f.calls.length >= 3)
     for (const c of f.calls) assert.ok(!promptText(c).includes(SECRET))
     for (const seat of SEATS) {
-      const p = buildPrompt({ seat, seats: SEATS, userName: 'Shiro', messages: msgs })
+      const p = buildPrompt({ seat, seats: SEATS, userName: 'ExampleUser', messages: msgs })
       assert.ok(!JSON.stringify(p).includes(SECRET)); assert.ok(!JSON.stringify(p).includes('thinkingChars'))
     }
   } finally { await rm(dir, { recursive: true, force: true }) }

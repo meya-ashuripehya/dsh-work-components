@@ -126,9 +126,9 @@ test('license gate and pinned RLCard checkout, then card_open without the networ
     assert.equal(byId.uno, false)
     assert.equal(byId.doudizhu, false)
 
-    const tools = Object.fromEntries(createCardsTools({ getConfig: () => ({ cardsPlayerName: 'Shiro' }) }).map((tool) => [tool.name, tool]))
+    const tools = Object.fromEntries(createCardsTools({ getConfig: () => ({ cardsPlayerName: 'ExampleUser' }) }).map((tool) => [tool.name, tool]))
     const view = await tools.card_open.execute({}, { agent: { id: 'solo' } })
-    assert.equal(view.playerName, 'Shiro')
+    assert.equal(view.playerName, 'ExampleUser')
     assert.equal(view.game, 'blackjack')
     const key = contextKey({ sessionId: 'solo' })
     const saved = JSON.parse(readFileSync(saveFileFor(key), 'utf8'))

@@ -34,7 +34,7 @@ async function setup(dir, script) {
     relay: async (seat, _r, text) => { relays.push({ seat: seat?.id || null, text }); return [] },
     relayAttachments: async (seat, _r, msg) => { sent.push({ seat: seat?.id, id: msg.id, text: msg.text }); return [{ chatId: '-1001', ok: true }] },
   }
-  const cfg = { seats, userName: 'Shiro', budget: 2, maxTokens: 100, defaultMain: 'ds', tools: {}, attachments: { enabled: true } }
+  const cfg = { seats, userName: 'ExampleUser', budget: 2, maxTokens: 100, defaultMain: 'ds', tools: {}, attachments: { enabled: true } }
   const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, tg, emit: (_, e) => events.push(e) })
   const room = await store.createRoom({ title: '中转站' })
   await toolkit.toolsets.add(room.id, ['read_file'], { max: 10, by: 'test' })

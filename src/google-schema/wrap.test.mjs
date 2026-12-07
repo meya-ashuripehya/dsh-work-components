@@ -22,7 +22,7 @@ test('guard filters cwd restored at admission and historical snapshots before se
   const original = systemPrompt.refreshContext
   let sent
   const llm = { stream: (options) => { sent = options } }
-  const guard = createGoogleSchemaGuard({ get: (name) => ({ systemPrompt, llm })[name] })
+  const guard = createGoogleSchemaGuard({ get: (name) => ({ systemPrompt, llm })[name] }, () => ({ toolFreePresets: 'first50-find-tools' }))
   guard.sync()
   const context = { agent: { session: { id: 'first50-guard', header: { agentPreset: 'first50-find-tools' } } } }
   assert.deepEqual(systemPrompt.refreshContext({ contexts: [] }, context).contexts, [])

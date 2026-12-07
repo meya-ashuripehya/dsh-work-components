@@ -161,16 +161,16 @@ test('video input: only native Gemini seats; latest message videos reach the pro
   assert.equal(seats[0].video, true); assert.equal(seats[1].video, false)
   const v = (id, extra = {}) => ({ id, kind: 'video', name: `${id}.mp4`, mediaType: 'video/mp4', bytes: 9, ...extra })
   const messages = [
-    { seq: 1, kind: 'user', speaker: { id: 'user', name: 'Shiro' }, status: 'ok', text: '旧的', attachments: [v('a000000000001', { videoStatus: 'done', description: '旧描述' })] },
-    { seq: 2, kind: 'user', speaker: { id: 'user', name: 'Shiro' }, status: 'ok', text: '新的 https://youtu.be/dQw4w9WgXcQ', attachments: [v('a000000000002', { videoStatus: 'pending' })], videoLinks: [v('a000000000003', { link: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', linkKind: 'youtube', videoStatus: 'pending' })] },
+    { seq: 1, kind: 'user', speaker: { id: 'user', name: 'ExampleUser' }, status: 'ok', text: '旧的', attachments: [v('a000000000001', { videoStatus: 'done', description: '旧描述' })] },
+    { seq: 2, kind: 'user', speaker: { id: 'user', name: 'ExampleUser' }, status: 'ok', text: '新的 https://youtu.be/dQw4w9WgXcQ', attachments: [v('a000000000002', { videoStatus: 'pending' })], videoLinks: [v('a000000000003', { link: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', linkKind: 'youtube', videoStatus: 'pending' })] },
   ]
-  const on = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages, videoInput: true, toolsInfo: { attachments: true } })
+  const on = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages, videoInput: true, toolsInfo: { attachments: true } })
   assert.deepEqual(on.realVideos, ['a000000000002', 'a000000000003'])
   const last = on.messages[on.messages.length - 1]
   assert.deepEqual(last.videos.map((x) => x.id), ['a000000000002', 'a000000000003'])
   assert.match(last.content, /video #a000000000002 .*you are watching it yourself/); assert.match(last.content, /内容描述：旧描述/)
   assert.match(on.system, /watch the video\(s\) in the newest message yourself/)
-  const off = buildPrompt({ seat: seats[1], seats, userName: 'Shiro', messages, toolsInfo: { attachments: true } })
+  const off = buildPrompt({ seat: seats[1], seats, userName: 'ExampleUser', messages, toolsInfo: { attachments: true } })
   assert.ok(!off.messages.some((m) => m.videos)); assert.match(off.system, /watch_video/)
   assert.match(JSON.stringify(off.messages), /video link #a000000000003 https:\/\/www\.youtube\.com/)
 })
@@ -178,7 +178,7 @@ test('video input: only native Gemini seats; latest message videos reach the pro
 test('gemini seat adapter: tools, media parts, function-call replay with thought signatures', async () => {
   const media = async (kind, item) => (kind === 'video' ? { inlineData: { mimeType: 'video/mp4', data: 'VklE' } } : { inlineData: { mimeType: 'image/png', data: 'UE5H' } })
   const contents = await toGeminiContents([
-    { role: 'user', content: '[Shiro] 看', videos: [{ id: 'a1' }], images: [{ id: 'a2' }] },
+    { role: 'user', content: '[ExampleUser] 看', videos: [{ id: 'a1' }], images: [{ id: 'a2' }] },
     { role: 'assistant', blocks: [{ type: 'text', text: '我查一下' }, { type: 'tool-call', id: 'c1', name: 'watch_video', arguments: '{"id":"a1","question":"q"}', thoughtSignature: 'SIG' }, { type: 'tool-call', id: 'c2', name: 'open_card', arguments: { id: 'r1' } }] },
     { role: 'user', toolResult: { toolCallId: 'c1', text: 'ok' } },
     { role: 'user', toolResult: { toolCallId: 'c2', text: 'bad', isError: true } },
@@ -243,10 +243,10 @@ test('watch_video: normal tool card, kept on a failed turn, never relayed to Tel
     const call = async (o) => { tools.push((o.tools || []).map((t) => t.name)); const s = script[Math.min(i++, script.length - 1)]; return typeof s === 'function' ? s(o) : s }
     const relays = []
     const tg = { typing: () => () => {}, relay: async (seat, roomId, text) => { relays.push(text); return [] }, relayAttachments: async () => { relays.push('ATTACH'); return [] } }
-    const cfg = { seats, userName: 'Shiro', budget: 5, maxTokens: 100, ownerId: '1', defaultMain: 'ds', tools: {}, attachments: { enabled: true, video: true } }
+    const cfg = { seats, userName: 'ExampleUser', budget: 5, maxTokens: 100, ownerId: '1', defaultMain: 'ds', tools: {}, attachments: { enabled: true, video: true } }
     const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, tg })
     const room = await store.createRoom({ title: 'v' })
-    const out = await moderator.post(room.id, '视频里猫做了什么', { owner: true, source: 'telegram', fromId: '1', userName: 'Shiro' })
+    const out = await moderator.post(room.id, '视频里猫做了什么', { owner: true, source: 'telegram', fromId: '1', userName: 'ExampleUser' })
     await out.promise
     await settle()
     assert.ok(tools[0].includes('watch_video'))
@@ -313,7 +313,7 @@ test('feature: a failed description shows the reason on the card only; AIs get a
   const { feat, prompts } = feature(dir, { generate: () => ({ status: 400, json: { error: { status: 'INVALID_ARGUMENT', message: `Quota exceeded for key ${KEY}` } } }) })
   try {
     const room = await feat.store.createRoom({ title: '视频' })
-    await feat.telegramInbound(room.id, [{ chatId: '-1', fromId: '1', fromName: 'Shiro', text: '', files: [{ fileId: 'V', kind: 'video', name: 'clip.mp4', mediaType: 'video/mp4', size: 200 }], download: async () => ({ data: mp4(7) }) }])
+    await feat.telegramInbound(room.id, [{ chatId: '-1', fromId: '1', fromName: 'ExampleUser', text: '', files: [{ fileId: 'V', kind: 'video', name: 'clip.mp4', mediaType: 'video/mp4', size: 200 }], download: async () => ({ data: mp4(7) }) }])
     const msg = await until(async () => (await feat.store.readMessages(room.id)).find((m) => m.kind === 'user' && m.attachments?.[0]?.videoStatus === 'failed'))
     assert.match(msg.attachments[0].videoError, /Quota exceeded/); assert.ok(!msg.attachments[0].videoError.includes(KEY))
     await until(() => prompts.length > 0)

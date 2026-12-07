@@ -22,7 +22,7 @@ const fakeImages = () => {
   return { saved, saveImage: async ({ data, mediaType, name }) => { saved.push(name); return { attachmentId: `sha256:${saved.length}`, mediaType, bytes: data.length, width: 1, height: 1 } } }
 }
 const imgMsg = (i, extra = {}) => ({
-  seq: i, kind: 'user', speaker: { id: 'user', name: 'Shiro' }, status: 'ok', ts: '2026-10-15T01:00:00Z', text: `图 ${i}`,
+  seq: i, kind: 'user', speaker: { id: 'user', name: 'ExampleUser' }, status: 'ok', ts: '2026-10-15T01:00:00Z', text: `图 ${i}`,
   attachments: [{ id: `a${String(i).padStart(12, '0')}`, kind: 'image', name: `p${i}.png`, mediaType: 'image/png', bytes: 10, ref: { attachmentId: `sha256:${i}`, mediaType: 'image/png', bytes: 10, width: 1, height: 1 }, ...extra }],
 })
 const tc = (id, name, args) => ({ id, name, arguments: JSON.stringify(args) })
@@ -68,17 +68,17 @@ test('non-vision stubs say plainly that the member cannot see the image and offe
   const withDesc = attachmentLine({ ...a, description: 'a cat', describedBy: 'Gemini' }, { vision: false })
   assert.match(withDesc, /description by Gemini: a cat\] \(you can't see it; that's their description\)/)
   const seats = resolveSeats({ chatroomSeats: [{ id: 'ds', name: 'DeepSeek', provider: 'x', model: 'y' }] })
-  const np = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: [imgMsg(1)], vision: false, toolsInfo: { owner: true, attachments: true } })
+  const np = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: [imgMsg(1)], vision: false, toolsInfo: { owner: true, attachments: true } })
   assert.match(np.system, /Pictures don't reach you here\. If one has a description, it's someone else's/)
   assert.ok(!/\bnever\b(?! reuse a gesture)|CANNOT|vision_describe/i.test(np.system)) // tone rule's "never reuse a gesture" is not about pictures
   assert.ok(!np.messages.some((m) => m.images))
-  const vp = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: [imgMsg(1)], vision: true, toolsInfo: { owner: true, attachments: true } })
+  const vp = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: [imgMsg(1)], vision: true, toolsInfo: { owner: true, attachments: true } })
   assert.match(vp.system, /You can see the recent pictures/)
   // 没有图片的上下文里不提图片
-  assert.ok(!/picture|image/i.test(buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: [{ seq: 1, kind: 'user', speaker: { name: 'Shiro' }, text: 'hi', status: 'ok' }], vision: true, toolsInfo: { owner: true, attachments: true } }).system))
+  assert.ok(!/picture|image/i.test(buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: [{ seq: 1, kind: 'user', speaker: { name: 'ExampleUser' }, text: 'hi', status: 'ok' }], vision: true, toolsInfo: { owner: true, attachments: true } }).system))
   assert.equal(vp.messages.flatMap((m) => m.images || []).length, 1)
   // 描述者署名经附件索引合并进来
-  const mp = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: [imgMsg(1)], vision: false, attachmentMeta: { a000000000001: { description: 'two cats', describedBy: 'grok' } } })
+  const mp = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: [imgMsg(1)], vision: false, attachmentMeta: { a000000000001: { description: 'two cats', describedBy: 'grok' } } })
   assert.match(mp.messages.map((m) => m.content).join('\n'), /description by grok: two cats/)
 })
 
@@ -122,7 +122,7 @@ test('provider rejects image input: the turn is retried with text stubs and the 
       if (o.prompt.messages.some((m) => m.images?.length)) throw new ProviderError('Claude 请求失败：pi-ai model "claude-sonnet-5-5" does not support image input', { code: 'UNSUPPORTED_CONTENT' })
       return { text: '我看不到图片，只能根据描述回答。', toolCalls: [], usage: {} }
     }
-    const cfg = { seats, userName: 'Shiro', budget: 2, maxTokens: 100, ownerId: '9000000001', defaultMain: 'claude', tools: { enabled: false }, attachments: { enabled: true } }
+    const cfg = { seats, userName: 'ExampleUser', budget: 2, maxTokens: 100, ownerId: '9000000001', defaultMain: 'claude', tools: { enabled: false }, attachments: { enabled: true } }
     const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, isVision: async () => true, onVisionRejected: (s) => rejected.push(s.id) })
     const room = await store.createRoom({ title: 't' })
     const a = await st.save(room.id, { data: PNG, name: 'p.png', mediaType: 'image/png' })

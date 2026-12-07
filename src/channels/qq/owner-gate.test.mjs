@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { resolveAuthorizedIds as resolveQqAuthorizedIds } from './owner-gate.mjs'
 import { resolveAuthorizedIds as resolveTelegramAuthorizedIds } from '../telegram/owner-gate.mjs'
 
-const OPENID = 'B4C6E62A8A0919E62678494F20F30530'
+const OPENID = 'TEST_OWNER_OPEN_ID'
 const OWNER = '9000000001'
 
 test('QQ authorized OpenIDs pass; Telegram numeric IDs stay on the Telegram resolver', () => {
@@ -18,7 +18,7 @@ test('QQ authorized OpenIDs pass; Telegram numeric IDs stay on the Telegram reso
   assert.throws(() => resolveQqAuthorizedIds(`short, ${OPENID}`, OPENID), /QQ 开放平台 OpenID/)
 
   assert.throws(() => resolveTelegramAuthorizedIds(OPENID, OWNER), /不是 Telegram 数字用户 ID/)
-  assert.deepEqual(resolveTelegramAuthorizedIds('6153059771, -1003435238151', OWNER), ['6153059771', '-1003435238151'])
+  assert.deepEqual(resolveTelegramAuthorizedIds('9000000001, -1003435238151', OWNER), ['9000000001', '-1003435238151'])
   assert.throws(() => resolveTelegramAuthorizedIds('abc', OWNER), /不是 Telegram 数字用户 ID/)
 })
 

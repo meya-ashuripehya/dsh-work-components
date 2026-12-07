@@ -64,21 +64,21 @@ const timeOf = (v) => {
   return Number.isFinite(t) ? t : null
 }
 
-/** Default Shiro OwnerLink — channel sessions all queryable; person/group distinguished. */
+/** Unconfigured identity; channel sharing requires explicit settings. */
 export const DEFAULT_OWNER_LINK = Object.freeze({
-  id: 'shiro',
-  telegramOwnerIds: Object.freeze(['6153059771']),
-  qqOwnerOpenIds: Object.freeze(['B4C6E62A8A0919E62678494F20F30530']),
-  presets: Object.freeze(['lingsnow']),
+  id: 'default',
+  telegramOwnerIds: Object.freeze([]),
+  qqOwnerOpenIds: Object.freeze([]),
+  presets: Object.freeze([]),
   includeChannels: Object.freeze(['qq', 'telegram']),
-  shareGroups: true,
+  shareGroups: false,
   chatroomShare: false,
   allowlistSessionIds: Object.freeze([]),
   denylistSessionIds: Object.freeze([]),
 })
 
 export const DEFAULT_CONFIG = Object.freeze({
-  enabled: true,
+  enabled: false,
   ownerLinks: Object.freeze([DEFAULT_OWNER_LINK]),
 })
 
@@ -100,7 +100,7 @@ export function loadBindings(file = bindingsPath()) {
 export function normalizeConfig(raw) {
   const base = raw && typeof raw === 'object' ? raw : {}
   const nested = base.crossSessionMemory && typeof base.crossSessionMemory === 'object' ? base.crossSessionMemory : {}
-  const enabled = base.enabled !== false && base.crossSessionMemoryEnabled !== false && nested.enabled !== false
+  const enabled = (base.crossSessionMemoryEnabled === true || (base.crossSessionMemoryEnabled == null && (base.enabled === true || nested.enabled === true))) && base.enabled !== false && nested.enabled !== false
   let links = Array.isArray(base.ownerLinks) ? base.ownerLinks : null
   if (!links && Array.isArray(nested.ownerLinks)) links = nested.ownerLinks
   // Flat settings fields (UI) → OwnerLink when no explicit ownerLinks array
@@ -116,8 +116,8 @@ export function normalizeConfig(raw) {
       qqOwnerOpenIds: [...(l.qqOwnerOpenIds || DEFAULT_OWNER_LINK.qqOwnerOpenIds)].map(asText).filter(Boolean),
       presets: [...(l.presets || DEFAULT_OWNER_LINK.presets)].map(asText).filter(Boolean),
       includeChannels: [...(l.includeChannels || DEFAULT_OWNER_LINK.includeChannels)].map((c) => asText(c).toLowerCase()).filter(Boolean),
-      // User decision 2026-10-25: all channel sessions queryable → shareGroups default true
-      shareGroups: l.shareGroups !== false,
+      // Group history requires explicit opt-in.
+      shareGroups: l.shareGroups === true,
       chatroomShare: l.chatroomShare === true,
       allowlistSessionIds: [...(l.allowlistSessionIds || [])].map(asText).filter(Boolean),
       denylistSessionIds: [...(l.denylistSessionIds || [])].map(asText).filter(Boolean),
@@ -255,7 +255,7 @@ function linkOwnerIds(link) {
 /**
  * Resolve Memory Circle peers for a calling session.
  * User decision: all channel sessions (qq/telegram) with matching preset are queryable;
- * listings always distinguish person vs group and peer id. Groups included (shareGroups default true).
+ * listings always distinguish person vs group and peer id. Groups require explicit opt-in.
  */
 export function resolvePeers({
   bindings,

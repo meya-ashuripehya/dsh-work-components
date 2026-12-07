@@ -131,14 +131,14 @@ test('mirror keeps two identical lines and drops the echo and private chat', asy
   assert.equal(stripRolePrefix('<Deepseek> ping'), 'ping')
   assert.equal(stripRolePrefix('plain'), 'plain')
   assert.equal(classifyChat({ data: { data: { source: 'player', message_id: 'player:1', message: 'x' } } }).kind, 'bystander')
-  assert.equal(classifyChat({ data: { data: { source: 'player', message_id: 'player:2', message: '<Shiro> 你们能看见周围吗', player: 'Shiro' } } }).text, '你们能看见周围吗')
+  assert.equal(classifyChat({ data: { data: { source: 'player', message_id: 'player:2', message: '<ExampleUser> 你们能看见周围吗', player: 'ExampleUser' } } }).text, '你们能看见周围吗')
   assert.equal(classifyChat({ data: { data: { source: 'agent', say_id: 'z', message: '<GPT> shape2', audience: 'public', player: 'GPT' } } }).text, 'shape2')
 })
 
 test('releaseActive returns stuck head to pending', async () => {
   const { createSeatQueues } = await import('./mc-public-channel.mjs')
   const queues = createSeatQueues()
-  queues.enqueue('seat-1', { id: 'player:9', kind: 'bystander', speaker: 'Shiro', text: 'hi' })
+  queues.enqueue('seat-1', { id: 'player:9', kind: 'bystander', speaker: 'ExampleUser', text: 'hi' })
   assert.equal(queues.activateNext('seat-1')?.id, 'player:9')
   assert.equal(queues.releaseActive('seat-1')?.id, 'player:9')
   assert.equal(queues.active('seat-1'), null)

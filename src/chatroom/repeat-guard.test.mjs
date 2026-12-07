@@ -48,11 +48,11 @@ async function run(toolName, times) {
       if (i <= times) return { usage: {}, toolCalls: [tc('c' + i, toolName, {})] }
       return { usage: {}, toolCalls: [], text: '好了' }
     }
-    const cfg = { seats, userName: 'Shiro', budget: 5, maxTokens: 100, ownerId: '1', defaultMain: 'cl', tools: {} }
+    const cfg = { seats, userName: 'ExampleUser', budget: 5, maxTokens: 100, ownerId: '1', defaultMain: 'cl', tools: {} }
     const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, tg: { typing: () => () => {}, relay: async () => [] }, emit: () => {} })
     const room = await store.createRoom({ title: 't' })
     await toolkit.toolsets.add(room.id, [toolName], { max: 10, by: 'test' })
-    const out = await moderator.post(room.id, '看看', { owner: true, source: 'local', userName: 'Shiro' })
+    const out = await moderator.post(room.id, '看看', { owner: true, source: 'local', userName: 'ExampleUser' })
     await out.promise; await settle()
     const msgs = await store.readMessages(room.id)
     return { executed, blocked: msgs.filter((m) => m.data?.blocked === 'repeat').length, errors: results.filter((r) => r.isError && /已阻止/.test(r.text)).length }
