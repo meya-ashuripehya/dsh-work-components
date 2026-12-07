@@ -53,12 +53,12 @@ function mockLlm(replies = {}, { providers } = {}) {
 /** 模拟 DSH 预设服务（@deepseek-ai/dsh-agent-preset-registry）。 */
 function mockPresets() {
   const docs = {
-    lingsnow: "- name: '@deepseek-ai/dsh-tool-bash'\n  when: !!js 'ctx.trusted'\n- id: persona\n  name: '@deepseek-ai/dsh-persona'\n  config:\n    prefix: 你是凌雪，说话温柔。{{date}}\n    complete: true\n",
+    example_persona: "- name: '@deepseek-ai/dsh-tool-bash'\n  when: !!js 'ctx.trusted'\n- id: persona\n  name: '@deepseek-ai/dsh-persona'\n  config:\n    prefix: 你是凌雪，说话温柔。{{date}}\n    complete: true\n",
     guest: "- name: '@deepseek-ai/dsh-tool-fs'\n",
   }
   return {
-    defaultId: 'lingsnow',
-    list: async () => [{ id: 'guest', name: '访客' }, { id: 'lingsnow', name: 'Deepseek大人' }, { id: 'bad', broken: 'import failed' }],
+    defaultId: 'example_persona',
+    list: async () => [{ id: 'guest', name: '访客' }, { id: 'example_persona', name: 'Deepseek大人' }, { id: 'bad', broken: 'import failed' }],
     readDocument: async (id) => { if (!docs[id]) throw new Error('agent-preset/not-found'); return { agentPreset: id, content: docs[id] } },
   }
 }
@@ -119,9 +119,9 @@ test('catalog: providers with models, dormant providers, presets, persona from p
   assert.deepEqual(p.providers.map((x) => `${x.id}:${x.models.map((m) => m.id).join('+')}`), ['deepseek:deepseek-flash', 'anthropic:claude-x', 'openai:gpt-x'])
   assert.deepEqual(p.dormant.map((x) => x.id), ['xai'])
   const pre = await cat.presets()
-  assert.equal(pre.defaultId, 'lingsnow')
-  assert.deepEqual(pre.presets.map((x) => x.id), ['guest', 'lingsnow', 'bad'])
-  assert.equal(await cat.presetPersona('lingsnow'), '你是凌雪，说话温柔。')
+  assert.equal(pre.defaultId, 'example_persona')
+  assert.deepEqual(pre.presets.map((x) => x.id), ['guest', 'example_persona', 'bad'])
+  assert.equal(await cat.presetPersona('example_persona'), '你是凌雪，说话温柔。')
   assert.equal(await cat.presetPersona('guest'), '')
   await assert.rejects(cat.presetPersona('bad'), /不可用/)
   await assert.rejects(cat.presetPersona('nope'), /不存在/)
@@ -131,7 +131,7 @@ test('catalog: providers with models, dormant providers, presets, persona from p
   assert.equal((await none.presets()).available, false)
 })
 
-const prompt = { system: 'SYS', messages: [{ role: 'user', content: '[Shiro] 你好' }, { role: 'assistant', content: '我之前说的' }, { role: 'user', content: '[Grok] 嗨' }] }
+const prompt = { system: 'SYS', messages: [{ role: 'user', content: '[ExampleUser] 你好' }, { role: 'assistant', content: '我之前说的' }, { role: 'user', content: '[Grok] 嗨' }] }
 
 test('providers: call goes through ctx.llm.stream with DSH message shape; no reasoning; usage mapped', async () => {
   const llm = mockLlm()
@@ -143,7 +143,7 @@ test('providers: call goes through ctx.llm.stream with DSH message shape; no rea
   assert.deepEqual(out.usage, { input: 8, output: 2, cacheRead: 3, cacheWrite: 0 })
   const o = llm.calls[0]
   assert.equal(o.provider, 'deepseek'); assert.equal(o.model, 'deepseek-flash'); assert.equal(o.system, 'SYS'); assert.equal(o.maxTokens, 77)
-  assert.deepEqual(o.messages.map((m) => `${m.role}:${m.source.kind}:${m.content[0].type}:${m.content[0].text}`), ['user:user:text:[Shiro] 你好', 'assistant:model:text:我之前说的', 'user:user:text:[Grok] 嗨'])
+  assert.deepEqual(o.messages.map((m) => `${m.role}:${m.source.kind}:${m.content[0].type}:${m.content[0].text}`), ['user:user:text:[ExampleUser] 你好', 'assistant:model:text:我之前说的', 'user:user:text:[Grok] 嗨'])
   assert.ok(o.messages.every((m) => typeof m.id === 'string' && m.id.length > 10))
   assert.equal(toLlmMessages(seat, [{ role: 'assistant', content: 'x' }])[0].source.provider, 'deepseek')
 })
@@ -185,7 +185,7 @@ test('store: append-only jsonl, seq, meta, reload, truncated line tolerated', as
   try {
     const s = createStore(dir)
     const room = await s.createRoom({ title: '测试' })
-    await Promise.all([1, 2, 3].map((i) => s.append(room.id, { kind: 'user', speaker: { id: 'user', name: 'Shiro' }, text: 'm' + i })))
+    await Promise.all([1, 2, 3].map((i) => s.append(room.id, { kind: 'user', speaker: { id: 'user', name: 'ExampleUser' }, text: 'm' + i })))
     const file = join(dir, 'rooms', room.id, 'messages.jsonl')
     const raw = await readFile(file, 'utf8')
     assert.equal(raw.trim().split('\n').length, 3)
@@ -296,7 +296,7 @@ async function moderatorFixture(cfgOver = {}, script = {}) {
   const mod = createModerator({
     store, call: scriptedCall(script, seen), emit: (_, e) => events.push(e),
     resolvePersona: (seat) => { if (seat.preset === 'bad') throw new Error('预设 bad 不可用'); return '人设 ' + seat.preset },
-    getRoomConfig: () => ({ seats: resolveSeats({ chatroomSeats: seats }), userName: 'Shiro', autoRounds: cfgOver.rounds || 1, maxTokens: 100 }),
+    getRoomConfig: () => ({ seats: resolveSeats({ chatroomSeats: seats }), userName: 'ExampleUser', autoRounds: cfgOver.rounds || 1, maxTokens: 100 }),
   })
   return { dir, store, room, mod, seen, events }
 }
@@ -328,11 +328,11 @@ test('feature: API end to end over mocked DSH llm + presets: catalog, seats CRUD
     assert.equal((await call('POST', '/chatroom/rooms', {})).status, 409)
     const cat = (await call('GET', '/chatroom/catalog')).json
     assert.deepEqual(cat.llm.providers.map((p) => p.id), ['deepseek', 'anthropic', 'openai'])
-    assert.deepEqual(cat.presets.presets.map((p) => p.id), ['guest', 'lingsnow', 'bad'])
+    assert.deepEqual(cat.presets.presets.map((p) => p.id), ['guest', 'example_persona', 'bad'])
     assert.equal((await call('PUT', '/chatroom/seats', { seats: 'x' })).status, 400)
     assert.equal((await call('PUT', '/chatroom/seats', { seats: [] }, { 'sec-fetch-site': 'cross-site' })).status, 403)
     const put = await call('PUT', '/chatroom/seats', { seats: [
-      { id: 'ds', name: '小深', provider: 'deepseek', model: 'deepseek-flash', preset: 'lingsnow', enabled: true },
+      { id: 'ds', name: '小深', provider: 'deepseek', model: 'deepseek-flash', preset: 'example_persona', enabled: true },
       { id: 'cl', name: 'Claude', provider: 'anthropic', model: 'claude-x', enabled: true },
       { id: 'oa', name: 'GPT', provider: 'openai', model: 'gpt-x', enabled: true },
       { id: 'xa', name: 'Grok', provider: 'xai', model: 'grok-x', enabled: true },
@@ -409,7 +409,7 @@ test('feature: API end to end over mocked DSH llm + presets: catalog, seats CRUD
 // ── 房间会话（./room-sessions.mjs）──
 import { createRoomSessions, userTextOf, roomSessionTitle, NO_TOOLS_MESSAGE, ROOM_PRESET, listableSeed } from './room-sessions.mjs'
 
-function fakeDsh({ presets = ['guest', 'lingsnow'], persisted = new Set(), journals: seedJournals } = {}) {
+function fakeDsh({ presets = ['guest', 'example_persona'], persisted = new Set(), journals: seedJournals } = {}) {
   const log = { created: [], resumed: [], renamed: [], attached: [], disposed: [], mounted: [], appended: [] }
   const guards = []
   const hooks = []
@@ -614,7 +614,7 @@ test('room sessions: no guest preset → refuse (never another preset); no agent
   try {
     const store = createStore(dir)
     const room = await store.createRoom({ title: 'x' })
-    const dsh = fakeDsh({ presets: ['lingsnow'] })
+    const dsh = fakeDsh({ presets: ['example_persona'] })
     const rs = createRoomSessions({ ctx: dsh.ctx, store, cwd: '', onUserText: async () => {} })
     await assert.rejects(rs.ensure(room.id), /访客模式/)
     assert.equal(dsh.log.created.length, 0)
@@ -658,7 +658,7 @@ test('card manager API: GET /cards filters + paging, POST /bin sweep/restore wit
   const dir = await tmp()
   try {
     const dsh = fakeDsh()
-    const cfg = { chatroomEnabled: true, chatroomUserName: 'Shiro', chatroomSeats: [{ id: 'ds', name: 'DeepSeek', provider: 'deepseek', model: 'deepseek-flash', enabled: true }] }
+    const cfg = { chatroomEnabled: true, chatroomUserName: 'ExampleUser', chatroomSeats: [{ id: 'ds', name: 'DeepSeek', provider: 'deepseek', model: 'deepseek-flash', enabled: true }] }
     const feat = createChatroomFeature(dsh.ctx, () => cfg, { dir, llm: mockLlm(), presets: mockPresets() })
     await feat.sync()
     const relayed = []
@@ -675,7 +675,7 @@ test('card manager API: GET /cards filters + paging, POST /bin sweep/restore wit
       const m = await st.append(room.id, { kind: 'tool', tool: i % 2 ? 'web_search' : 'read_file', speaker: i < 4 ? { id: 'ds', name: 'DeepSeek' } : { id: 'gk', name: 'Grok' }, status: 'ok', text: i === 3 ? '失败：HTTP 500' : '', data: { resultId: 'rcard' + i, title: `card ${i} ` + (i === 5 ? 'special-term' : ''), ok: i !== 3, chars: 100 + i, args: JSON.stringify({ path: 'p' + i }) } })
       ids.push(m.id)
     }
-    await st.append(room.id, { kind: 'user', text: 'not a card', speaker: { id: 'user', name: 'Shiro' } })
+    await st.append(room.id, { kind: 'user', text: 'not a card', speaker: { id: 'user', name: 'ExampleUser' } })
     let r = await call('GET', `/chatroom/rooms/${room.id}/cards?limit=3`)
     assert.equal(r.status, 200); assert.equal(r.body.total, 7); assert.equal(r.body.items.length, 3)
     assert.equal(r.body.items[0].id, ids[6]) // 最新在前
@@ -693,10 +693,10 @@ test('card manager API: GET /cards filters + paging, POST /bin sweep/restore wit
     let notes = msgs.filter((m) => m.notice === 'card-bin')
     assert.equal(notes.length, 1); assert.equal(notes[0].text, '您把 3 张卡片收进了回收站（read_file ×2、web_search）'); assert.equal(notes[0].relay, false); assert.equal(notes[0].kind, 'system')
     const seat = resolveSeats(cfg)[0]
-    const p = buildPrompt({ seat, seats: [seat], userName: 'Shiro', messages: msgs })
+    const p = buildPrompt({ seat, seats: [seat], userName: 'ExampleUser', messages: msgs })
     assert.ok(!JSON.stringify(p).includes('收进了回收站'))
     r = await call('GET', `/chatroom/rooms/${room.id}/cards?status=binned`)
-    assert.equal(r.body.total, 3); assert.equal(r.body.items[0].binnedBy, 'Shiro')
+    assert.equal(r.body.total, 3); assert.equal(r.body.items[0].binnedBy, 'ExampleUser')
     // 再收一次：没有变化，不写提示
     assert.equal((await call('POST', `/chatroom/rooms/${room.id}/bin`, { sweep: [ids[0]] })).body.changed, 0)
     // 移出回收站
@@ -720,7 +720,7 @@ test('thinking API: GET /messages/:mid/thinking is local-only (loopback, no cros
   const dir = await tmp()
   try {
     const dsh = fakeDsh()
-    const cfg = { chatroomEnabled: true, chatroomUserName: 'Shiro', chatroomSeats: [{ id: 'ds', name: 'DeepSeek', provider: 'deepseek', model: 'deepseek-flash', enabled: true }] }
+    const cfg = { chatroomEnabled: true, chatroomUserName: 'ExampleUser', chatroomSeats: [{ id: 'ds', name: 'DeepSeek', provider: 'deepseek', model: 'deepseek-flash', enabled: true }] }
     const feat = createChatroomFeature(dsh.ctx, () => cfg, { dir, llm: mockLlm(), presets: mockPresets() })
     await feat.sync()
     const call = async (method, sub, body, { addr, site } = {}) => {
@@ -752,7 +752,7 @@ test('cursor progress events (cursor-progress, progress message-update) reach on
   const dir = await tmp()
   try {
     const dsh = fakeDsh()
-    const cfg = { chatroomEnabled: true, chatroomUserName: 'Shiro', chatroomSeats: [{ id: 'ds', name: 'DeepSeek', provider: 'deepseek', model: 'deepseek-flash', enabled: true }] }
+    const cfg = { chatroomEnabled: true, chatroomUserName: 'ExampleUser', chatroomSeats: [{ id: 'ds', name: 'DeepSeek', provider: 'deepseek', model: 'deepseek-flash', enabled: true }] }
     let release
     const gate = new Promise((r) => { release = r })
     const runCursor = async (_h, { onProgress }) => { onProgress({ kind: 'tool', tool: 'grep', target: 'S:\\LOCALONLY\\app', text: 'grep S:\\LOCALONLY\\app' }); await gate; return { ok: true, status: 'success', exitCode: 0, finalText: 'ok' } }

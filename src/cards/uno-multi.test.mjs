@@ -184,7 +184,7 @@ test('UNO 存档：新局记下人数；旧版两人存档（无 options）照�
     mkdirSync(savesDir(), { recursive: true })
     writeFileSync(saveFileFor(oldKey, 'uno'), JSON.stringify({
       version: 1, game: 'uno', contextKey: oldKey, id: 'old12345', seed: 9, actions, over: null,
-      playerName: 'Shiro', telegram: null, createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z',
+      playerName: 'ExampleUser', telegram: null, createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z',
     }) + '\n', 'utf8')
     const resumed = await openSession({ game: 'uno', skipSource: true, sessionId: 'legacy', persist: true, gameOptions: { unoPlayers: 8 } })
     assert.equal(resumed.id, 'old12345')

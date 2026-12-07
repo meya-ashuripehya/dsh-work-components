@@ -31,7 +31,7 @@ export function isMasterMemoryEnabled(cfg = {}) {
   const nested = cfg.crossSessionMemory && typeof cfg.crossSessionMemory === 'object'
     ? cfg.crossSessionMemory
     : {}
-  return cfg.crossSessionMemoryEnabled !== false && nested.enabled !== false
+  return cfg.crossSessionMemoryEnabled === true && nested.enabled !== false
 }
 
 /** Presets that may write/inject (seat-centric, with legacy fallback). */

@@ -366,7 +366,7 @@ test('saves stay split by game and context, and lastResult does not cross games'
   resetSession()
   const key = contextKey({ sessionId: 'iso' })
   try {
-    const opened = await openSession({ game: 'leduc', skipSource: true, seed: 7, sessionId: 'iso', persist: true, playerName: 'Shiro' })
+    const opened = await openSession({ game: 'leduc', skipSource: true, seed: 7, sessionId: 'iso', persist: true, playerName: 'ExampleUser' })
     const dealt = leduc.replay(7, [])
     const secret = cardCode(dealt.hands[1][0])
     const own = cardCode(dealt.hands[0][0])

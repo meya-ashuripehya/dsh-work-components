@@ -1,6 +1,6 @@
 # 会话采样参数（temperature / top_p）
 
-宿主核对对象：`C:\Users\10917\AppData\Local\Programs\DeepSeek Harness\resources\app.asar`（0.2.1-rc.5）。只读解析：JSON 长度在偏移 12，数据区起点是 `8 + readUInt32LE(4)`。本轮没有改 asar，没有重启 DSH、ToDesk 或本机，没有发 Telegram，没有 git reset / clean / commit / push。
+宿主核对对象：`%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app.asar`（0.2.1-rc.5）。只读解析：JSON 长度在偏移 12，数据区起点是 `8 + readUInt32LE(4)`。本轮没有改 asar，没有重启 DSH、ToDesk 或本机，没有发 Telegram，没有 git reset / clean / commit / push。
 
 ## 行为
 

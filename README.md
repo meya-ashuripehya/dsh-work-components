@@ -585,3 +585,7 @@ QQ 入站图片会保存为图片附件，并按文件内容与文件名识别�
 - 新增：首个公开版本。设置页「工作组件」分组可一键安装并启用 Office、Blender、Unity、Figma、Photoshop、Chrome、Godot、Windows、Notion、Cloudflare、GitHub、ComfyUI、FFmpeg、Obsidian 等组件，供 AI 在会话中调用。
 - 新增：「会话控制」（实验性，默认关闭）；支持添加本地组件。
 - 修复：设置页空白。
+
+### Privacy defaults (0.5.3)
+
+Owner identity and shared persona lists are empty by default. Cross-session memory and group sharing require explicit opt-in. Optional `cwdOptOutPresets` and `toolFreePresets` accept comma/space-separated preset IDs and default to empty. Existing saved settings remain user-controlled.

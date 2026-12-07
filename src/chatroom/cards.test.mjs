@@ -42,7 +42,7 @@ test('inline threshold: one short line is shown inline, long / multi-line are ti
 test('prompt: other members (and later turns) see only card lines; short results inline; failures are blank sheets', () => {
   const seats = resolveSeats({ chatroomSeats: [{ id: 'gm', name: 'Gemini', provider: 'google', model: 'g' }, { id: 'gk', name: 'Grok', provider: 'xai', model: 'x' }] })
   const msgs = [
-    { id: 1, seq: 1, kind: 'user', speaker: { id: 'user', name: 'Shiro' }, text: '查一下', status: 'ok' },
+    { id: 1, seq: 1, kind: 'user', speaker: { id: 'user', name: 'ExampleUser' }, text: '查一下', status: 'ok' },
     { id: 2, seq: 2, kind: 'tool', tool: 'read_file', speaker: { id: 'gk', name: 'Grok' }, text: 'line1 …', status: 'ok', data: { ok: true, resultId: 'rlong01', chars: 3000, title: '读取文件 · a.txt · 3.0k 字', preview: 'SECRETPREVIEW\n' + 'x'.repeat(500), args: '{"path":"a.txt"}' } },
     { id: 3, seq: 3, kind: 'tool', tool: 'get_time', speaker: { id: 'gk', name: 'Grok' }, text: '09:41', status: 'ok', data: { ok: true, resultId: 'rshort1', chars: 5, title: '查询时间 · 5 字', inline: '09:41', preview: '09:41', args: '{}' } },
     { id: 4, seq: 4, kind: 'tool', tool: 'web_search', speaker: { id: 'gk', name: 'Grok' }, text: '失败：HTTP 502 Bad Gateway', status: 'ok', data: { ok: false, resultId: 'rfail01', chars: 20, preview: '错误：HTTP 502 Bad Gateway', args: '{"query":"news"}' } },
@@ -52,7 +52,7 @@ test('prompt: other members (and later turns) see only card lines; short results
     { id: 7, seq: 7, kind: 'seat', speaker: { id: 'gk', name: 'Grok' }, text: '查到了。', status: 'ok' },
   ]
   for (const seat of seats) {
-    const p = buildPrompt({ seat, seats, userName: 'Shiro', messages: msgs, toolsInfo: { owner: true } })
+    const p = buildPrompt({ seat, seats, userName: 'ExampleUser', messages: msgs, toolsInfo: { owner: true } })
     const text = p.messages.map((m) => m.content).join('\n')
     assert.match(text, /\[card #rlong01 by Grok · 读取文件 · a\.txt · 3\.0k 字\]/)
     assert.match(text, /\[card #rshort1 by Grok · 查询时间 · 5 字\] → 09:41/)
@@ -142,7 +142,7 @@ test('output cap: tool steps get at least 4096 tokens; max-tokens tool drops lea
       if (n === 1) return { text: '我去查', toolCalls: [], usage: { input: 10, output: 4096 }, finish: 'max-tokens', droppedToolCalls: 1 }
       return { text: '算了，直接说吧。', toolCalls: [], usage: {}, finish: 'stop' }
     }
-    const cfg = { seats, userName: 'Shiro', budget: 2, maxTokens: 100, defaultMain: 'gk', tools: {} }
+    const cfg = { seats, userName: 'ExampleUser', budget: 2, maxTokens: 100, defaultMain: 'gk', tools: {} }
     const mod = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, logCall: (x) => logged.push(x) })
     const room = await store.createRoom({ title: 'r' })
     const out = await mod.post(room.id, '查一下', { owner: true, source: 'local' })
@@ -154,7 +154,7 @@ test('output cap: tool steps get at least 4096 tokens; max-tokens tool drops lea
     assert.ok(note, 'owner-only truncation note'); assert.match(note.text, /Grok 的输出达到长度上限/)
     // 不进 AI 提示词
     if (seen.length > 1) assert.ok(!seen.slice(1).some((o) => JSON.stringify(o.prompt).includes('长度上限')))
-    const p = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: msgs })
+    const p = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: msgs })
     assert.ok(!JSON.stringify(p).includes('长度上限'))
     assert.ok(logged.length >= 1); assert.equal(logged[0].out.finish, 'max-tokens'); assert.equal(logged[0].seat.name, 'Grok')
   } finally { await rm(dir, { recursive: true, force: true }) }
@@ -168,7 +168,7 @@ test('output cap: 0/empty means no maxTokens sent on tool turns', async () => {
     const toolkit = kit(dir, registry)
     const seen = []
     const call = async (o) => { seen.push(o); return { text: 'ok', toolCalls: [], usage: {}, finish: 'stop' } }
-    const cfg = { seats, userName: 'Shiro', budget: 2, maxTokens: 0, defaultMain: 'gk', tools: {} }
+    const cfg = { seats, userName: 'ExampleUser', budget: 2, maxTokens: 0, defaultMain: 'gk', tools: {} }
     const mod = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit })
     const room = await store.createRoom({ title: 'r' })
     const out = await mod.post(room.id, '你好', { owner: true, source: 'local' })

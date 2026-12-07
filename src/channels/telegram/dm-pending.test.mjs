@@ -242,7 +242,7 @@ test('channel bridge: unauthorized DM recorded via globalThis handler; allowed u
       assert.equal(isUnauthorizedDm(s, effectiveDmAllow(cfg)), true)
       assert.equal(await noteDmDiscover({ ...s, accountId: 'main', botName: '主机器人' }), true)
     }
-    assert.equal(await noteDmDiscover({ ...dmSenderOf(dm({ id: Number(OWNER), first_name: 'Shiro' }, 'hi')), accountId: 'main' }), true)
+    assert.equal(await noteDmDiscover({ ...dmSenderOf(dm({ id: Number(OWNER), first_name: 'ExampleUser' }, 'hi')), accountId: 'main' }), true)
     const r = fakeRes()
     await ch.handleDmApi(req('GET'), null, '/telegram/dm-pending', r)
     assert.equal(r.out.status, 200)

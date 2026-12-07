@@ -36,7 +36,7 @@ async function fixture({ script, budget = 6 }) {
     return { usage: {}, toolCalls: [], ...out }
   }
   const tg = { typing: () => () => {}, relay: async (_s, _r, text) => { relayed.push(text); return [] } }
-  const mod = createModerator({ store, call, tg, toolkit, saveRoomControl: async () => ({}), emit: (_r, e) => events.push(e), getRoomConfig: () => ({ seats, userName: 'Shiro', maxTokens: 100, budget, defaultMain: 'deepseek', tools: { enabled: false }, attachments: { enabled: false } }) })
+  const mod = createModerator({ store, call, tg, toolkit, saveRoomControl: async () => ({}), emit: (_r, e) => events.push(e), getRoomConfig: () => ({ seats, userName: 'ExampleUser', maxTokens: 100, budget, defaultMain: 'deepseek', tools: { enabled: false }, attachments: { enabled: false } }) })
   return { dir, store, room, mod, events, relayed, seen, seats, done: () => rm(dir, { recursive: true, force: true }) }
 }
 const promptText = (p) => [p.system, ...p.messages.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? m.toolResult ?? '')))].join('\n')
@@ -51,9 +51,9 @@ test('end_round: pure parts — eligibility (main / leader, not game turns), not
   assert.equal(canEndRound({ id: 'a' }, null), false)
   assert.ok(ROOM_CONTROL_NAMES.has(END_ROUND_NAME)); assert.ok(!ROOM_CONTROL_TOOLS.some((t) => t.name === END_ROUND_NAME)) // 不是人人都有
   assert.equal(endRoundNotice('GPT'), 'GPT 结束了这一轮')
-  assert.equal(endRoundNotice('GPT', '  等 Shiro\n决定 '), 'GPT 结束了这一轮（理由：等 Shiro 决定）')
-  const d = endRoundTool('Shiro').description
-  assert.match(d, /world's console and press pause/); assert.match(d, /waiting on Shiro/); assert.match(d, /real point pending/)
+  assert.equal(endRoundNotice('GPT', '  等 ExampleUser\n决定 '), 'GPT 结束了这一轮（理由：等 ExampleUser 决定）')
+  const d = endRoundTool('ExampleUser').description
+  assert.match(d, /world's console and press pause/); assert.match(d, /waiting on ExampleUser/); assert.match(d, /real point pending/)
   assert.ok(!/budget|turns? (?:left|used)/i.test(d))
   assert.equal(endRoundTool().parameters.required, undefined) // reason 可选
 })
@@ -79,7 +79,7 @@ test('end_round: offered only to the main answerer and the leader; the rule appe
 test('end_round: applied after a successful turn — round stops at once, card + panel-only notice, no budget notice / wrap-up, nothing to Telegram or prompts; a new message starts a fresh round', async () => {
   const f = await fixture({ script: {
     'seat-1': [
-      { toolCalls: [tc('e1', 'end_round', { reason: '等 Shiro 决定 SECRETWHY' })] },
+      { toolCalls: [tc('e1', 'end_round', { reason: '等 ExampleUser 决定 SECRETWHY' })] },
       ({ prompt }) => { assert.match(prompt.messages.filter((m) => m.toolResult).pop().toolResult.text, /^OK: the round ends right after your turn/); return { text: '好，等你决定。' } },
       { text: '新一轮主答。' },
     ],
@@ -105,7 +105,7 @@ test('end_round: applied after a successful turn — round stops at once, card +
     assert.ok(!planSweep(msgs, {}).ids.includes(card.id))
     assert.deepEqual(findCards(msgs, 's' + card.seq), [])
     assert.equal(staleness(msgs[iText].seq, msgs.slice(0, iText + 1).concat([{ ...card, seq: 9e9 }]), 'seat-3').verdict, 'fresh')
-    assert.equal(msgs[iNote].text, 'deepseek 结束了这一轮（理由：等 Shiro 决定 SECRETWHY）'); assert.equal(msgs[iNote].relay, false)
+    assert.equal(msgs[iNote].text, 'deepseek 结束了这一轮（理由：等 ExampleUser 决定 SECRETWHY）'); assert.equal(msgs[iNote].relay, false)
     assert.ok(!msgs.some((m) => /回合上限/.test(m.text || '')))
     assert.equal(f.mod.status(f.room.id).task.state, 'ended')
     assert.ok(f.events.some((e) => e.type === 'run' && e.running === false && e.reason === 'ended'))
@@ -113,7 +113,7 @@ test('end_round: applied after a successful turn — round stops at once, card +
     assert.ok(f.relayed.some((t) => t === '好，等你决定。'))
     assert.ok(!f.relayed.some((t) => /结束|end_round|SECRETWHY/.test(t)))
     // 提示词：通知、理由、卡片都不在（不留「按了暂停」之类的痕迹）
-    const p = promptText(buildPrompt({ seat: f.seats[2], seats: f.seats, userName: 'Shiro', messages: msgs }))
+    const p = promptText(buildPrompt({ seat: f.seats[2], seats: f.seats, userName: 'ExampleUser', messages: msgs }))
     assert.ok(!p.includes('结束了这一轮')); assert.ok(!p.includes('SECRETWHY')); assert.ok(!p.includes('结束本轮')); assert.ok(!/pressed pause|ended the round/.test(p))
     assert.ok(p.includes('好，等你决定。'))
     // 新消息：照常开新一轮
@@ -159,9 +159,9 @@ test('end_round: cards stored by older versions (status ok) are hidden from AIs 
   const seats = [{ id: 'seat-1', name: 'DeepSeek' }, { id: 'seat-3', name: 'GPT' }]
   const legacy = { id: 'm1', seq: 3, kind: 'tool', tool: 'end_round', text: '结束本轮', data: { ok: true, endRound: true, title: '结束本轮' }, speaker: { id: 'seat-3', name: 'GPT' }, status: 'ok' }
   const other = { id: 'm2', seq: 4, kind: 'tool', tool: 'web_search', text: '搜索', data: { ok: true, resultId: 'rabc', title: 'web_search: x' }, speaker: { id: 'seat-1', name: 'DeepSeek' }, status: 'ok' }
-  const msgs = [{ id: 'm0', seq: 2, kind: 'user', text: '开始', speaker: { id: 'user', name: 'Shiro' }, status: 'ok' }, legacy, other]
+  const msgs = [{ id: 'm0', seq: 2, kind: 'user', text: '开始', speaker: { id: 'user', name: 'ExampleUser' }, status: 'ok' }, legacy, other]
   assert.equal(hiddenFromAi(legacy), true); assert.equal(hiddenFromAi(other), false)
-  const p = promptText(buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: msgs }))
+  const p = promptText(buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: msgs }))
   assert.ok(!/pressed pause|ended the round|结束本轮/.test(p)); assert.match(p, /rabc/)
   const lc = listCards(msgs, {})
   assert.equal(lc.counts.all, 1); assert.ok(!JSON.stringify(lc).includes('end_round'))

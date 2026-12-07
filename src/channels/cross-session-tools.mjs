@@ -63,7 +63,7 @@ export function createCrossSessionTools(options = {}) {
       bindings: loadBindingsFn(),
       bindingsFile: options.bindingsFile,
       config: normalizeConfig({
-        enabled: cfgRaw.crossSessionMemoryEnabled !== false && nested.enabled !== false,
+        enabled: (cfgRaw.crossSessionMemoryEnabled === true || (cfgRaw.crossSessionMemoryEnabled == null && nested.enabled === true)) && nested.enabled !== false,
         ownerLinks: nested.ownerLinks,
         crossSessionAliases: cfgRaw.crossSessionAliases ?? nested.aliasesText,
         crossSessionOwnerTelegramIds: cfgRaw.crossSessionOwnerTelegramIds,

@@ -39,7 +39,7 @@ const obs = await request('/observe')
 const marker = `PRIVATE-OUTBOUND-CHECK-${randomUUID()}`
 let privateDelivery
 try {
-  privateDelivery = await request('/actions', { action: 'say', params: { audience: 'private', target: 'Shiro', text: marker, world_id: obs.extras.world_id, dimension: obs.extras.minecraft.player.dimension } })
+  privateDelivery = await request('/actions', { action: 'say', params: { audience: 'private', target: 'ExampleUser', text: marker, world_id: obs.extras.world_id, dimension: obs.extras.minecraft.player.dimension } })
   await delay(4000)
 } finally { await command('resume') }
 const room = read('live-room.json')

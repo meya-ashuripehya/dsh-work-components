@@ -247,12 +247,12 @@ test('inbound hook on the harness bridge: notice swallows, forward rewrites, oth
   const off = installBoardsTelegram()
   const saved = getBoardsInbound()
   try {
-    globalThis[Symbol.for('dsh-workbench.boards.inbound')] = async ({ text }) => (text === 'bad' ? { notice: ILLEGAL_NOTICE } : text === 'H8' ? { forward: 'Shiro下在了H8,现在是你的回合' } : null)
+    globalThis[Symbol.for('dsh-workbench.boards.inbound')] = async ({ text }) => (text === 'bad' ? { notice: ILLEGAL_NOTICE } : text === 'H8' ? { forward: 'ExampleUser下在了H8,现在是你的回合' } : null)
     await b.handleQueuedMessage(ev('bad'), 'k', 'bad', null, 0)
     await b.handleQueuedMessage(ev('H8'), 'k', 'H8', null, 0)
     await b.handleQueuedMessage(ev('hello'), 'k', 'hello', null, 0)
     await b.handleQueuedMessage(ev('/new'), 'k', '/new', { name: 'new' }, 0)
-    assert.deepEqual(seen, ['notice:' + ILLEGAL_NOTICE, 'Shiro下在了H8,现在是你的回合', 'hello', '/new'])
+    assert.deepEqual(seen, ['notice:' + ILLEGAL_NOTICE, 'ExampleUser下在了H8,现在是你的回合', 'hello', '/new'])
   } finally {
     globalThis[Symbol.for('dsh-workbench.boards.inbound')] = saved
     off()
@@ -335,9 +335,9 @@ test('move + message: plays the move and forwards the text; illegal replies and 
   try {
     const store = new ReplyContextStore()
     register(store, 'sess-dm', CHAT, OWNER)
-    await openSession({ game: 'gomoku', aiSide: 'white', engine: fakeGomoku(), origin: telegramOriginFor('sess-dm'), playerName: 'Shiro' })
+    await openSession({ game: 'gomoku', aiSide: 'white', engine: fakeGomoku(), origin: telegramOriginFor('sess-dm'), playerName: 'ExampleUser' })
     const r = await handleBoardInbound({ chatId: CHAT, senderId: OWNER, text: 'H9,Deepseek准备怎么下？' })
-    assert.deepEqual(r, { forward: 'Shiro下在了H9，并说：Deepseek准备怎么下？现在是你的回合' })
+    assert.deepEqual(r, { forward: 'ExampleUser下在了H9，并说：Deepseek准备怎么下？现在是你的回合' })
     assert.equal(lookSession().turn, 'ai')
     // AI 的回合里发「着法 + 聊天」：不吞掉，照常交给 AI。
     assert.equal(await handleBoardInbound({ chatId: CHAT, senderId: OWNER, text: 'H10 你快点' }), null)
@@ -348,7 +348,7 @@ test('move + message: plays the move and forwards the text; illegal replies and 
     assert.deepEqual(await handleBoardInbound({ chatId: CHAT, senderId: OWNER, text: 'H9 再下这里' }), { notice: ILLEGAL_NOTICE })
     assert.equal(await handleBoardInbound({ chatId: CHAT, senderId: OWNER, text: '你觉得呢' }), null, 'pure chat unchanged')
     const r2 = await handleBoardInbound({ chatId: CHAT, senderId: OWNER, text: 'G8 你觉得呢' })
-    assert.equal(r2.forward, 'Shiro下在了G8，并说：你觉得呢。现在是你的回合')
+    assert.equal(r2.forward, 'ExampleUser下在了G8，并说：你觉得呢。现在是你的回合')
     await whenBoardsPublished()
     assert.deepEqual(tg.calls.map((c) => c.method), ['sendPhoto', 'deleteMessage'], 'illegal move sent nothing')
   } finally {

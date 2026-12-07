@@ -15,7 +15,7 @@ import { resolveMember, checkSwitch, controlState, controlNotice, ROOM_CONTROL_T
 const tmp = () => mkdtemp(join(tmpdir(), 'dsh-rc-'))
 const tc = (id, name, args) => ({ id, name, arguments: JSON.stringify(args) })
 const SEAT_LIST = [
-  { id: 'seat-1', name: 'deepseek', provider: 'deepseek', model: 'deepseek-flash', preset: 'lingsnow' },
+  { id: 'seat-1', name: 'deepseek', provider: 'deepseek', model: 'deepseek-flash', preset: 'example_persona' },
   { id: 'seat-3', name: 'GPT', provider: 'openai', model: 'gpt-x', leader: true },
   { id: 'seat-5', name: 'Gemini', provider: 'google', model: 'gemini-x', aliases: ['双子'] },
   { id: 'seat-6', name: 'Grok', provider: 'xai', model: 'grok-x', enabled: false },
@@ -76,7 +76,7 @@ function fixture({ script, budget = 4, save = true }) {
       return patch
     } : null
     const tg = { typing: () => () => {}, relay: async (seat, _r, text, o) => { relayed.push({ text, prefix: o?.prefixName }); return [] } }
-    const mod = createModerator({ store, call, tg, toolkit, saveRoomControl, emit: (_r, e) => events.push(e), getRoomConfig: () => ({ seats: cfgSeats, userName: 'Shiro', maxTokens: 100, budget, defaultMain, tools: { enabled: false }, attachments: { enabled: false } }) })
+    const mod = createModerator({ store, call, tg, toolkit, saveRoomControl, emit: (_r, e) => events.push(e), getRoomConfig: () => ({ seats: cfgSeats, userName: 'ExampleUser', maxTokens: 100, budget, defaultMain, tools: { enabled: false }, attachments: { enabled: false } }) })
     return { dir, store, room, mod, saved, events, relayed, seen, cfg: () => ({ seats: cfgSeats, defaultMain }), done: () => rm(dir, { recursive: true, force: true }) }
   })()
 }
@@ -152,7 +152,7 @@ test('leader switch: saved to the seats; switching back in the same task and rep
     const sys = (await f.store.readMessages(f.room.id)).filter((m) => m.kind === 'system').map((m) => m.text)
     assert.deepEqual(sys.filter((t) => /领队/.test(t)), ['deepseek 将领队切换为 Gemini'])
     // 新领队的提示词里是领队
-    const p = buildPrompt({ seat: f.cfg().seats[2], seats: f.cfg().seats, userName: 'Shiro', messages: [], toolsInfo: { owner: true } })
+    const p = buildPrompt({ seat: f.cfg().seats[2], seats: f.cfg().seats, userName: 'ExampleUser', messages: [], toolsInfo: { owner: true } })
     assert.match(p.system, /You also write the Cursor task briefs/)
     assert.ok(!/budget/i.test(p.system))
   } finally { await f.done() }

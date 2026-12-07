@@ -2,19 +2,19 @@ from gamebot.adapters.minecraft.protocol import apply_presence_event, extract_ha
 
 
 def test_parse_event_chat():
-    player, text = parse_incoming_chat({"event": "chat", "player": "Steve", "message": "hello"}, "Shiro")
+    player, text = parse_incoming_chat({"event": "chat", "player": "Steve", "message": "hello"}, "ExampleUser")
     assert player == "Steve"
     assert text == "hello"
 
 
 def test_parse_minaret_user_message_without_event():
-    player, text = parse_incoming_chat({"user": "Alex", "message": "yo"}, "Shiro")
+    player, text = parse_incoming_chat({"user": "Alex", "message": "yo"}, "ExampleUser")
     assert player == "Alex"
     assert text == "yo"
 
 
 def test_ignore_bot_self_chat():
-    assert parse_incoming_chat({"user": "Shiro", "message": "self"}, "Shiro") is None
+    assert parse_incoming_chat({"user": "ExampleUser", "message": "self"}, "ExampleUser") is None
 
 
 def test_player_join_leave():

@@ -155,7 +155,7 @@ describe('immersive policy · role + prompt + text', () => {
     assert.equal(classifyRole({ sessionId: 's', preset: 'qq-bare', helperKind: () => 'owner', presets }), 'helper-owner')
     assert.equal(classifyRole({ sessionId: 's', preset: 'qq-tools-only', helperKind: () => 'open', presets }), 'helper-open')
     assert.equal(classifyRole({ sessionId: 's', preset: 'qq-bare', helperKind: () => '', presets }), 'persona')
-    assert.equal(classifyRole({ sessionId: 's', preset: 'lingsnow', helperKind: () => '', presets }), 'other')
+    assert.equal(classifyRole({ sessionId: 's', preset: 'example_persona', helperKind: () => '', presets }), 'other')
     assert.equal(classifyRole({ sessionId: 's', preset: '', presets }), 'other')
   })
 

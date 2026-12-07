@@ -31,11 +31,11 @@ async function setup(dir, script) {
   const events = []
   const relays = []
   const tg = { typing: () => () => {}, relay: async (seat, roomId, text, o) => { relays.push({ text, prefix: o?.prefixName }); return [] } }
-  const cfg = { seats, userName: 'Shiro', budget: 5, maxTokens: 100, ownerId: '1', defaultMain: 'ds', tools: {} }
+  const cfg = { seats, userName: 'ExampleUser', budget: 5, maxTokens: 100, ownerId: '1', defaultMain: 'ds', tools: {} }
   const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, tg, emit: (_, e) => events.push(e) })
   const room = await store.createRoom({ title: '回收站' })
   await toolkit.toolsets.add(room.id, ['read_file'], { max: 10, by: 'test' })
-  const say = async (text) => { const out = await moderator.post(room.id, text, { owner: true, source: 'local', userName: 'Shiro' }); await out.promise; await settle(); return out }
+  const say = async (text) => { const out = await moderator.post(room.id, text, { owner: true, source: 'local', userName: 'ExampleUser' }); await out.promise; await settle(); return out }
   return { store, moderator, calls, events, relays, toolkit, room, seats, say }
 }
 
@@ -75,12 +75,12 @@ test('prompt: binned cards vanish entirely; one bin line; an old stored sweep ca
   const seats = resolveSeats({ chatroomSeats: [{ id: 'ds', name: 'DeepSeek', provider: 'deepseek', model: 'x' }] })
   const msgs = [{ id: 'u1', seq: 1, kind: 'user', text: 'hi' }, card(2, 'raaaa1'), card(3, 'rbbbb1'),
     { id: 'm4', seq: 4, kind: 'tool', tool: 'sweep_cards', speaker: { id: 'ds', name: 'DeepSeek' }, text: '收进回收站 · 1 张卡片', data: { ok: true, binOp: 'sweep', count: 1, title: 'swept 1 card into the recycle bin' } }]
-  const p = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: msgs, toolsInfo: { owner: true, finder: true }, binned: new Set(['m2']) })
+  const p = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: msgs, toolsInfo: { owner: true, finder: true }, binned: new Set(['m2']) })
   const all = p.messages.map((m) => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n')
   assert.ok(!all.includes('raaaa1')); assert.ok(all.includes('rbbbb1'))
   assert.ok(!all.includes('swept')); assert.ok(!all.includes('binOp')); assert.ok(!all.includes('收进回收站'))
   assert.match(p.system, /1 older card sits in the recycle bin under the console/)
-  const none = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: msgs, toolsInfo: { owner: true, finder: true } })
+  const none = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: msgs, toolsInfo: { owner: true, finder: true } })
   assert.ok(!/recycle bin/.test(none.system))
 })
 
@@ -169,9 +169,9 @@ test('interrupt: a sweep made in the interrupted turn is undone', async () => {
       { text: '新消息的回答' },
     ])
     await f.say('读 a')
-    const first = await f.moderator.post(f.room.id, '收拾一下', { owner: true, source: 'local', userName: 'Shiro' })
+    const first = await f.moderator.post(f.room.id, '收拾一下', { owner: true, source: 'local', userName: 'ExampleUser' })
     for (let k = 0; k < 50 && f.calls.length < 4; k++) await settle()
-    const second = await f.moderator.post(f.room.id, '等等，先别收', { owner: true, source: 'local', userName: 'Shiro' })
+    const second = await f.moderator.post(f.room.id, '等等，先别收', { owner: true, source: 'local', userName: 'ExampleUser' })
     assert.equal(second.interrupted, true)
     await first.promise.catch(() => {}); await second.promise; await settle()
     assert.deepEqual((await f.store.getRoom(f.room.id)).cardBin || {}, {})
@@ -220,7 +220,7 @@ test('prompt: bin notices never reach AIs and take no history slots', () => {
   const msgs = [{ id: 'u1', seq: 1, kind: 'user', text: 'first' }, { id: 'u2', seq: 2, kind: 'user', text: 'second' },
     { id: 'n3', seq: 3, kind: 'system', notice: 'card-bin', relay: false, text: 'grok 把 1 张卡片收进了回收站（read_file）' },
     { id: 't4', seq: 4, kind: 'tool', tool: 'sweep_cards', speaker: { id: 'gk', name: 'grok' }, status: 'ok', text: '收进回收站 · 1 张卡片', data: { ok: true, binOp: 'sweep', count: 1 } }]
-  const p = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: msgs, maxHistory: 2 })
+  const p = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: msgs, maxHistory: 2 })
   const all = p.messages.map((m) => typeof m.content === 'string' ? m.content : JSON.stringify(m.content)).join('\n')
   assert.ok(all.includes('first') && all.includes('second')) // 两条历史名额都给了真实消息
   assert.ok(!all.includes('回收站'))

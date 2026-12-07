@@ -19,7 +19,7 @@ const fakeImages = () => { const saved = []; return { saved, saveImage: async ({
 const until = async (fn, ms = 3000) => { const t = Date.now(); for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t > ms) return v; await new Promise((r) => setTimeout(r, 20)) } }
 const BLOCK = "Claude 请求失败：This request was blocked as it seems to violate Anthropic's Terms of Service restrictions on reverse engineering or duplicating model outputs. To learn more, visit https://www.anthropic.com"
 const img = (i) => ({ id: 'a' + String(i).padStart(12, '0'), kind: 'image', name: 'p' + i + '.png', mediaType: 'image/png', bytes: 10, ref: { attachmentId: 'sha256:' + i, mediaType: 'image/png', bytes: 10, width: 1, height: 1 } })
-const userImg = (seq, i, text = '图') => ({ seq, kind: 'user', speaker: { id: 'user', name: 'Shiro' }, status: 'ok', ts: '2026-10-15T01:00:00Z', text, attachments: [img(i)] })
+const userImg = (seq, i, text = '图') => ({ seq, kind: 'user', speaker: { id: 'user', name: 'ExampleUser' }, status: 'ok', ts: '2026-10-15T01:00:00Z', text, attachments: [img(i)] })
 const seatMsg = (seq, name, text, attachments) => ({ seq, kind: 'seat', speaker: { id: name.toLowerCase(), name }, status: 'ok', ts: '2026-10-15T01:00:00Z', text, ...(attachments ? { attachments } : {}) })
 
 test('seat imageWindow: recent9 by default, latest kept; revision changes with seats', () => {
@@ -37,15 +37,15 @@ test('latest: only the newest user message carries real images; older ones becom
   assert.deepEqual([...planImageWindow(msgs, { latest: true })], ['a000000000003'])
   assert.deepEqual([...planImageWindow(msgs)], ['a000000000001', 'a000000000002', 'a000000000009', 'a000000000003'])
   // 最新用户消息不带图：没有真图
-  assert.equal(planImageWindow([...msgs, { seq: 6, kind: 'user', speaker: { name: 'Shiro' }, status: 'ok', text: '没图' }], { latest: true }).size, 0)
+  assert.equal(planImageWindow([...msgs, { seq: 6, kind: 'user', speaker: { name: 'ExampleUser' }, status: 'ok', text: '没图' }], { latest: true }).size, 0)
   const seats = resolveSeats({ chatroomSeats: [{ id: 'claude', name: 'Claude', provider: 'claude', model: 'm', imageWindow: 'latest' }, { id: 'grok', name: 'Grok', provider: 'x', model: 'g' }] })
-  const p = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: msgs, vision: true, toolsInfo: { owner: true, attachments: true } })
+  const p = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: msgs, vision: true, toolsInfo: { owner: true, attachments: true } })
   assert.deepEqual(p.realImages, ['a000000000003'])
   assert.equal(p.messages.flatMap((m) => m.images || []).length, 1)
   const text = p.messages.map((m) => m.content).join('\n')
   assert.match(text, /\[image #a000000000001 p1\.png.*older image, not attached; call view_attachment\("a000000000001"\)/)
   assert.match(p.system, /You can see the pictures in the newest message/)
-  const p9 = buildPrompt({ seat: seats[1], seats, userName: 'Shiro', messages: msgs, vision: true })
+  const p9 = buildPrompt({ seat: seats[1], seats, userName: 'ExampleUser', messages: msgs, vision: true })
   assert.equal(p9.realImages.length, 3) // Grok's own picture stays text for Grok
   assert.match(p9.system, /You can see the recent pictures/)
 })
@@ -88,7 +88,7 @@ async function fixture({ blockWhen, seatExtra = {}, toolsEnabled = false }) {
     if (blockWhen(o)) throw new ProviderError(BLOCK, { code: 'PI_AI_ERROR' })
     return { text: '按描述来看，是一张图。', toolCalls: [], usage: {} }
   }
-  const cfg = { seats, userName: 'Shiro', budget: 2, maxTokens: 100, ownerId: '9000000001', defaultMain: 'claude', tools: { enabled: toolsEnabled }, attachments: { enabled: true } }
+  const cfg = { seats, userName: 'ExampleUser', budget: 2, maxTokens: 100, ownerId: '9000000001', defaultMain: 'claude', tools: { enabled: toolsEnabled }, attachments: { enabled: true } }
   const tg = { typing: () => () => {}, relay: async (seat, roomId, text) => { relays.push(text); return [] } }
   const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, tg, emit: (_, e) => events.push(e), logCall: (x) => logged.push(x), isVision: async () => true, onVisionRejected: (s, e, o) => rejected.push([s.id, !!o?.policy]) })
   const room = await store.createRoom({ title: 't' })
@@ -116,7 +116,7 @@ for (const toolsEnabled of [false, true]) {
       assert.ok(!msgs.some((m) => m.kind === 'system' && /失败/.test(m.text)))
       assert.equal(f.events.filter((e) => e.type === 'turn-failed').length, 0)
       assert.equal(f.events.filter((e) => e.type === 'vision-blocked').length, 1)
-      const again = buildPrompt({ seat: { ...resolveSeats({ chatroomSeats: [{ id: 'claude', name: 'Claude', provider: 'claude-vision', model: 'm' }] })[0] }, seats: [], userName: 'Shiro', messages: msgs, vision: false })
+      const again = buildPrompt({ seat: { ...resolveSeats({ chatroomSeats: [{ id: 'claude', name: 'Claude', provider: 'claude-vision', model: 'm' }] })[0] }, seats: [], userName: 'ExampleUser', messages: msgs, vision: false })
       assert.ok(!JSON.stringify(again).includes(POLICY_FALLBACK_NOTICE))
       // calls.log：失败那次带图片数，另有一条 policy-fallback
       const failed = f.logged.find((x) => x.error && x.kind !== 'policy-fallback')

@@ -48,7 +48,7 @@ try { room = await store.getRoom(JSON.parse(readFileSync(join(root, 'live-room.j
 if (!room?.id) {
   room = await store.createRoom({ title: 'Minecraft autonomy acceptance' })
   writeFileSync(join(root, 'live-room.json'), JSON.stringify({ id: room.id }))
-  await store.append(room.id, { kind: 'user', speaker: { id: 'user', name: 'Shiro' }, text: process.env.MC_ACCEPTANCE_INSTRUCTION || '本轮只测 Gemini 的持续任务，不测试聊天。请用 explore_area 独自探索120秒并返回；任务执行中不要重复提交，不调用say。' })
+  await store.append(room.id, { kind: 'user', speaker: { id: 'user', name: 'ExampleUser' }, text: process.env.MC_ACCEPTANCE_INSTRUCTION || '本轮只测 Gemini 的持续任务，不测试聊天。请用 explore_area 独自探索120秒并返回；任务执行中不要重复提交，不调用say。' })
 }
 function callModel({ seat, prompt, tools, signal }) {
   const startedAt = new Date().toISOString()

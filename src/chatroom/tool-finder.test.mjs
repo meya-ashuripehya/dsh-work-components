@@ -136,10 +136,10 @@ test('results: preview head+tail, paging, grep, dedupe, aging plan', async () =>
 test('prompt renders tool results as card titles (no preview) and adds the card rule', () => {
   const seats = resolveSeats({ chatroomSeats: [{ id: 'ds', name: 'DeepSeek', provider: 'deepseek', model: 'm' }] })
   const messages = [
-    { id: 1, seq: 1, kind: 'user', text: 'hi', speaker: { name: 'Shiro' } },
+    { id: 1, seq: 1, kind: 'user', text: 'hi', speaker: { name: 'ExampleUser' } },
     { id: 2, seq: 2, kind: 'tool', tool: 'web_search', speaker: { name: 'DeepSeek' }, text: 'found', data: { resultId: 'rabc001', args: '{"query":"pikafish"}', preview: 'PREVIEWTEXT\n' + 'p'.repeat(200), chars: 2400 } },
   ]
-  const p = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages, toolsInfo: { owner: true } })
+  const p = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages, toolsInfo: { owner: true } })
   assert.match(p.messages[0].content, /\[card #rabc001 by DeepSeek · 网页搜索 · pikafish · 2\.4k 字\]/)
   assert.doesNotMatch(p.messages[0].content, /PREVIEWTEXT/)
   assert.match(p.system, /Use tools when they'd actually help/); assert.match(p.system, /answer sheet the world handed back/); assert.match(p.system, /open_card/)
@@ -193,7 +193,7 @@ for (const provider of ['deepseek', 'anthropic', 'openai', 'google', 'xai']) {
   test(`providers (${provider}): multi-step loop history serializes with the adapter rules`, () => {
     const seat = { provider, model: 'm' }
     const msgs = toLlmMessages(seat, [
-      { role: 'user', content: '[Shiro] 读文件' },
+      { role: 'user', content: '[ExampleUser] 读文件' },
       { role: 'assistant', blocks: [{ type: 'reasoning', text: 'think' }, { type: 'tool-call', id: 'a', name: 'find_tools', arguments: '{"query":"x"}' }, { type: 'tool-call', id: 'b', name: 'read_tool_result', arguments: '{"id":"r1"}' }] },
       { role: 'user', toolResult: { toolCallId: 'a', text: 'added' } },
       { role: 'user', toolResult: { toolCallId: 'b', text: 'page', isError: true } },
@@ -246,7 +246,7 @@ function setup(dir, { script, registry, finderText = '{"tools":["read_file","run
   const calls = []
   let i = 0
   const call = async (o) => { calls.push(o); const step = script[Math.min(i++, script.length - 1)]; return typeof step === 'function' ? step(o) : step }
-  const cfg = { seats, userName: 'Shiro', budget: 5, maxTokens: 100, ownerId: '9000000001', defaultMain: 'ds', tools: {} }
+  const cfg = { seats, userName: 'ExampleUser', budget: 5, maxTokens: 100, ownerId: '9000000001', defaultMain: 'ds', tools: {} }
   const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit })
   return { store, moderator, calls, toolkit, cfg }
 }
@@ -336,9 +336,9 @@ test('/tools clear is owner-only; 停止 is owner-only', async () => {
     const r = await moderator.post(room.id, '停止', { owner: false, source: 'telegram', fromId: 42 })
     assert.equal(r.started, false)
     const sys = (await store.readMessages(room.id)).filter((m) => m.kind === 'system').map((m) => m.text)
-    assert.ok(sys.some((t) => /只有 Shiro 可以管理工具集/.test(t)))
+    assert.ok(sys.some((t) => /只有 ExampleUser 可以管理工具集/.test(t)))
     assert.ok(sys.some((t) => /已清空房间工具集/.test(t)))
-    assert.ok(sys.some((t) => /只有 Shiro 可以停止/.test(t)))
+    assert.ok(sys.some((t) => /只有 ExampleUser 可以停止/.test(t)))
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
 

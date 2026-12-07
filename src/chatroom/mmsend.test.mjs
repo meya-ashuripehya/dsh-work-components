@@ -29,7 +29,7 @@ function setup(dir, { script, tg }) {
   let i = 0
   const calls = []
   const call = async (o) => { calls.push(o); const step = script[Math.min(i++, script.length - 1)]; return typeof step === 'function' ? step(o) : step }
-  const cfg = { seats, userName: 'Shiro', budget: 3, maxTokens: 100, defaultMain: 'gk', tools: { enabled: false }, attachments: { enabled: true } }
+  const cfg = { seats, userName: 'ExampleUser', budget: 3, maxTokens: 100, defaultMain: 'gk', tools: { enabled: false }, attachments: { enabled: true } }
   const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, tg })
   return { store, moderator, calls, attachments, seats }
 }
@@ -85,7 +85,7 @@ test('outbound: mm_send_image in a non-owner Telegram turn is offered without fi
     const card = msgs.find((m) => m.kind === 'tool' && m.tool === 'mm_send_image')
     assert.ok(card?.data?.resultId); assert.match(card.data.title, /^发送图片 · .*chart\.png · \d+ 字$/)
     assert.ok(!lines.some((l) => /mm_send_image/.test(String(l))), 'card summary is not relayed to Telegram')
-    const p = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: msgs })
+    const p = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: msgs })
     assert.match(p.messages.map((m) => m.content).join('\n'), /\[card #r\w+ by Grok · 发送图片 · .*chart\.png · \d+ 字\] → 已发送 #a/)
   } finally { await rm(dir, { recursive: true, force: true }) }
 })

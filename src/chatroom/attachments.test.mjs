@@ -28,7 +28,7 @@ const fakeImages = () => {
   const saved = []
   return { saved, saveImage: async ({ data, mediaType, name }) => { saved.push(name); return { attachmentId: `sha256:${saved.length}`, mediaType, bytes: data.length, width: 1, height: 1 } } }
 }
-const imgMsg = (i, speaker = { id: 'user', name: 'Shiro' }, kind = 'user') => ({
+const imgMsg = (i, speaker = { id: 'user', name: 'ExampleUser' }, kind = 'user') => ({
   seq: i, kind, speaker, status: 'ok', ts: '2026-10-15T01:00:00Z', text: `图 ${i}`,
   attachments: [{ id: `a${String(i).padStart(12, '0')}`, kind: 'image', name: `p${i}.png`, mediaType: 'image/png', bytes: 10, ref: { attachmentId: `sha256:${i}`, mediaType: 'image/png', bytes: 10, width: 1, height: 1 } }],
 })
@@ -87,7 +87,7 @@ test('image window: latest 9 real images for vision seats, stubs for older ones 
   assert.equal(planImageWindow(msgs, { max: 0 }).size, 0)
 
   const seats = seatsOf([{ id: 'ds', name: 'DeepSeek', provider: 'deepseek', model: 'm' }])
-  const p = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: msgs, vision: true, toolsInfo: { owner: true, attachments: true } })
+  const p = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: msgs, vision: true, toolsInfo: { owner: true, attachments: true } })
   const images = p.messages.flatMap((m) => m.images || [])
   assert.equal(images.length, 9)
   assert.equal(p.realImages.length, 9)
@@ -96,16 +96,16 @@ test('image window: latest 9 real images for vision seats, stubs for older ones 
   assert.match(text, /\[image #a000000000012 p12\.png .*attached below\]/)
   assert.match(p.system, /view_attachment/)
   // 少给几张（工具循环取回了图片时）
-  assert.equal(buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: msgs, vision: true, imageWindow: 4 }).messages.flatMap((m) => m.images || []).length, 4)
+  assert.equal(buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: msgs, vision: true, imageWindow: 4 }).messages.flatMap((m) => m.images || []).length, 4)
   // 非视觉成员：只有占位
-  const np = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: msgs, vision: false, attachmentMeta: { a000000000012: { description: 'a red cat' } } })
+  const np = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: msgs, vision: false, attachmentMeta: { a000000000012: { description: 'a red cat' } } })
   assert.equal(np.messages.flatMap((m) => m.images || []).length, 0)
   const nt = np.messages.map((m) => m.content).join('\n')
-  assert.match(nt, /\[image #a000000000012 p12\.png 1x1, from Shiro, .*; description by someone who saw it: a red cat\] \(you can't see it; that's their description\)/)
+  assert.match(nt, /\[image #a000000000012 p12\.png 1x1, from ExampleUser, .*; description by someone who saw it: a red cat\] \(you can't see it; that's their description\)/)
   assert.match(np.system, /Pictures don't reach you here/); assert.ok(!/never(?! reuse a gesture)|CANNOT/.test(np.system)) // the tone rule's "never reuse a gesture" is not about pictures
   // 自己发出的图片不占真图名额，只在 assistant 文字里
   const own = [imgMsg(1), imgMsg(2, { id: 'ds', name: 'DeepSeek' }, 'seat')]
-  const op = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: own, vision: true })
+  const op = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: own, vision: true })
   assert.deepEqual(op.realImages, ['a000000000001'])
   assert.equal(op.messages.find((m) => m.role === 'assistant').images, undefined)
   // 文件 / 音频占位
@@ -117,7 +117,7 @@ test('image blocks: user images and view_attachment results; tool results stay r
   const seat = { provider: 'deepseek', model: 'deepseek-v4-pro' }
   const ref = { attachmentId: 'sha256:1', mediaType: 'image/png', bytes: 10, width: 1, height: 1 }
   const out = toLlmMessages(seat, [
-    { role: 'user', content: '[Shiro] 看图', images: [{ id: 'a000000000001', ref }] },
+    { role: 'user', content: '[ExampleUser] 看图', images: [{ id: 'a000000000001', ref }] },
     { role: 'assistant', blocks: [{ type: 'reasoning', text: 'think' }, { type: 'tool-call', id: 'c1', name: 'view_attachment', arguments: '{}' }], replayState: { sig: 1 } },
     { role: 'user', toolResult: { toolCallId: 'c1', text: '#a000000000001 (attached below)', isError: false, images: [{ id: 'a000000000001', ref }] } },
     { role: 'user', content: '纯文字' },
@@ -166,7 +166,7 @@ test('telegram intake: file-only messages reach onInbound with files and a downl
   const bots = createTelegramBots({ resolveToken: async () => token, getSeats: () => seats, fetchImpl, onInbound: (u) => inbound.push(u), onCommand: (c) => cmds.push(c) })
   bots.setBound(() => new Set(['-1001']))
   const g = { id: -1001, type: 'supergroup', title: 'G' }
-  await bots.handleUpdate({ update_id: 1, message: { message_id: 1, chat: g, from: { id: 9000000001, first_name: 'Shiro' }, voice: { file_id: 'VOICE', mime_type: 'audio/ogg', file_size: 3 } } })
+  await bots.handleUpdate({ update_id: 1, message: { message_id: 1, chat: g, from: { id: 9000000001, first_name: 'ExampleUser' }, voice: { file_id: 'VOICE', mime_type: 'audio/ogg', file_size: 3 } } })
   await bots.handleUpdate({ update_id: 2, message: { message_id: 2, chat: g, from: { id: 5, first_name: 'X' }, caption: '/bind 房间', photo: [{ file_id: 'P', file_size: 3 }], media_group_id: 'mg1' } })
   await bots.handleUpdate({ update_id: 3, edited_message: { message_id: 1, edit_date: 9, chat: g, from: { id: 5 }, caption: '改了说明', voice: { file_id: 'VOICE' } } })
   assert.equal(cmds.length, 0)
@@ -312,7 +312,7 @@ function toolSetup(dir, { script, vision = false, tg }) {
   const calls = []
   let i = 0
   const call = async (o) => { calls.push(o); const step = script[Math.min(i++, script.length - 1)]; return typeof step === 'function' ? step(o) : step }
-  const cfg = { seats, userName: 'Shiro', budget: 3, maxTokens: 100, ownerId: '9000000001', defaultMain: 'gpt', tools: { enabled: false }, attachments: { enabled: true } }
+  const cfg = { seats, userName: 'ExampleUser', budget: 3, maxTokens: 100, ownerId: '9000000001', defaultMain: 'gpt', tools: { enabled: false }, attachments: { enabled: true } }
   const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, tg, isVision: async () => vision })
   return { store, moderator, calls, attachments, toolkit }
 }
@@ -369,7 +369,7 @@ test('vision turn: view_attachment returns a real image as a role-tool block and
       const buf = Buffer.concat([PNG, Buffer.from([i])])
       const meta = await attachments.save(room.id, { data: buf, name: `p${i}.png`, mediaType: 'image/png' })
       ids.push(meta.id)
-      await store.append(room.id, { kind: 'user', speaker: { id: 'user', name: 'Shiro' }, owner: true, source: 'local', text: '', attachments: [snapshotOf(meta)] })
+      await store.append(room.id, { kind: 'user', speaker: { id: 'user', name: 'ExampleUser' }, owner: true, source: 'local', text: '', attachments: [snapshotOf(meta)] })
     }
     const out = await moderator.post(room.id, '第一张是什么颜色？', { owner: true, source: 'local' })
     await out.promise
@@ -408,7 +408,7 @@ test('feature: desktop upload, over-limit notice, Telegram voice transcribed int
     assert.equal(att.json.key.ready, true); assert.equal(att.json.key.ref, 'GOOGLE_API_KEY'); assert.equal(att.json.chatroomEnabled, true); assert.ok(!JSON.stringify(att.json).includes(GKEY))
 
     await feat.telegramInbound(room.id, [{
-      chatId: '-1001', fromId: '9000000001', fromName: 'Shiro', text: '',
+      chatId: '-1001', fromId: '9000000001', fromName: 'ExampleUser', text: '',
       files: [{ fileId: 'V', kind: 'audio', name: 'voice-1.ogg', mediaType: 'audio/ogg', size: 3, transcribe: true }, { fileId: 'B', kind: 'video', name: 'huge.mp4', mediaType: 'video/mp4', size: ATTACH_MAX_BYTES + 10 }],
       download: async () => ({ data: Buffer.from('OggS') }),
     }])

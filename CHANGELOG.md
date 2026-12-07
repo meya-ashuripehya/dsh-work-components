@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.3
+
+- Remove bundled personal owner IDs, persona defaults, development username and local machine paths.
+- Default cross-session memory and group sharing to off; empty identity and persona settings remain unconfigured.
+- Replace preset-name exceptions with explicit configuration and guard published tarballs against personal information.
+
 ## 0.5.2 (candidate)
 
 - Mark hidden features as developing and unverified visible features as experimental; keep hidden runtime features off by default.
@@ -67,7 +73,7 @@ The self-contained `DSHDesktopBroker.exe` measured on 2026-11-25 is 79,395,535 b
 - The gate matches local `dsh-app-boot@0.2.2-rc.5`: an own `engines.dsh` decides alone. It does not look at `peerDependenciesMeta.optional`. Missing metadata skips the gate; a skip is not compatibility. A mismatch disables the plugin, so its `settings.section` entry is never registered.
 - Three inject lists stay separate: `package.json` `dsh.client.inject` names `@deepseek-ai/dsh-client-ui-renderer` and `@deepseek-ai/dsh-client-ui-conversation`; `lib/client.js` injects the service names `slots`, `sessions`, `uiConversation`; `src/index.mjs` injects `tools`, `agents`, `sessions`, `sessionController`, `schedule`.
 - `./client` is a browser entry. A Node import error is not a client result.
-- The local Desktop build is `@deepseek-ai/dsh-desktop` `0.2.2-rc.5` at `C:\Users\10917\AppData\Local\Programs\DeepSeek Harness\resources\app.asar`. No other `0.2.x` release is claimed. The previous exact pin `0.2.1-rc.5` is what removed the settings entry after this host update.
+- The local Desktop build is `@deepseek-ai/dsh-desktop` `0.2.2-rc.5` at `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app.asar`. No other `0.2.x` release is claimed. The previous exact pin `0.2.1-rc.5` is what removed the settings entry after this host update.
 
 ### Channels, memory, sessions, video, GameBot
 

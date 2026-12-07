@@ -18,9 +18,9 @@ import {
   visibleProactiveTools,
 } from './proactive-send.mjs'
 
-const TG_USER = '6153059771'
+const TG_USER = '9000000001'
 const TG_GROUP = '-1003435238151'
-const QQ_USER = 'B4C6E62A8A0919E62678494F20F30530'
+const QQ_USER = 'TEST_OWNER_OPEN_ID'
 const QQ_GROUP = 'C0FFEE00C0FFEE00C0FFEE00C0FFEE00'
 
 function tgRow(accountId, conversationId, conversationType, extra = {}) {
@@ -156,7 +156,7 @@ test('telegram: two accounts bound to the same chat is ambiguous', async () => {
 })
 
 const GEMINI_BOTS = [
-  { id: 'main', enabled: true, preset: 'lingsnow', groupPreset: 'room' },
+  { id: 'main', enabled: true, preset: 'example_persona', groupPreset: 'room' },
   { id: 'chatgpt', enabled: true, preset: 'chatgpt' },
   { id: 'gemini', enabled: true, preset: 'gemini', groupPreset: 'gemini-group' },
 ]
@@ -378,33 +378,33 @@ test('visibility follows telegram preset and groupPreset, and qq preset when set
   const cfg = {
     telegramProactiveSendEnabled: true,
     telegramBots: [
-      { id: 'main', enabled: true, preset: 'lingsnow', groupPreset: 'room' },
+      { id: 'main', enabled: true, preset: 'example_persona', groupPreset: 'room' },
       { id: 'claude', enabled: false, preset: 'claude' },
       { id: 'chatgpt', enabled: true, preset: 'chatgpt' },
     ],
     qqProactiveSendEnabled: true,
-    qqPreset: 'lingsnow',
+    qqPreset: 'example_persona',
   }
-  assert.deepEqual(visibleProactiveTools(cfg, 'lingsnow').sort(), [QQ_PROACTIVE_TOOL, TELEGRAM_PROACTIVE_TOOL].sort())
+  assert.deepEqual(visibleProactiveTools(cfg, 'example_persona').sort(), [QQ_PROACTIVE_TOOL, TELEGRAM_PROACTIVE_TOOL].sort())
   // 群预设与私聊预设不同：跑在 groupPreset 上的会话也能看到 Telegram 工具，但看不到只认 qqPreset 的 QQ 工具。
   assert.deepEqual(visibleProactiveTools(cfg, 'room'), [TELEGRAM_PROACTIVE_TOOL])
   assert.deepEqual(visibleProactiveTools(cfg, 'chatgpt'), [TELEGRAM_PROACTIVE_TOOL])
   assert.deepEqual(visibleProactiveTools(cfg, 'claude'), [])
   assert.deepEqual(visibleProactiveTools(cfg, 'guest'), [])
-  assert.deepEqual(visibleProactiveTools({ ...cfg, telegramProactiveSendEnabled: false }, 'lingsnow'), [QQ_PROACTIVE_TOOL])
-  assert.deepEqual(visibleProactiveTools({ ...cfg, qqProactiveSendEnabled: false }, 'lingsnow'), [TELEGRAM_PROACTIVE_TOOL])
+  assert.deepEqual(visibleProactiveTools({ ...cfg, telegramProactiveSendEnabled: false }, 'example_persona'), [QQ_PROACTIVE_TOOL])
+  assert.deepEqual(visibleProactiveTools({ ...cfg, qqProactiveSendEnabled: false }, 'example_persona'), [TELEGRAM_PROACTIVE_TOOL])
   // QQ 没填预设：没有可对照的账号预设，开关打开即对会话提供工具。
   assert.deepEqual(visibleProactiveTools({ qqProactiveSendEnabled: true, qqPreset: '' }, 'guest'), [QQ_PROACTIVE_TOOL])
-  assert.deepEqual(visibleProactiveTools({ qqProactiveSendEnabled: true, qqPreset: 'lingsnow' }, 'guest'), [])
-  assert.deepEqual(visibleProactiveTools({ telegramProactiveSendEnabled: false, qqProactiveSendEnabled: false }, 'lingsnow'), [])
+  assert.deepEqual(visibleProactiveTools({ qqProactiveSendEnabled: true, qqPreset: 'example_persona' }, 'guest'), [])
+  assert.deepEqual(visibleProactiveTools({ telegramProactiveSendEnabled: false, qqProactiveSendEnabled: false }, 'example_persona'), [])
 })
 
 test('feature offers a tool only on a matching preset and removes it when disabled', async () => {
   let cfg = {
     telegramProactiveSendEnabled: true,
-    telegramBots: [{ id: 'main', enabled: true, preset: 'lingsnow', groupPreset: 'room' }],
+    telegramBots: [{ id: 'main', enabled: true, preset: 'example_persona', groupPreset: 'room' }],
     qqProactiveSendEnabled: true,
-    qqPreset: 'lingsnow',
+    qqPreset: 'example_persona',
   }
   const registered = []
   function toolApi(agent) {
@@ -449,7 +449,7 @@ test('feature offers a tool only on a matching preset and removes it when disabl
   })
   const matched = {
     id: 's-match',
-    ctx: { presetId: 'lingsnow', inject: (_n, cb) => cb(toolApi({ id: 's-match' })) },
+    ctx: { presetId: 'example_persona', inject: (_n, cb) => cb(toolApi({ id: 's-match' })) },
   }
   const other = {
     id: 's-other',
@@ -464,8 +464,8 @@ test('feature offers a tool only on a matching preset and removes it when disabl
   listeners.get('agent-preset/selected')('s-match', 'guest')
   assert.deepEqual(feature.mountedNames('s-match'), [])
   assert.equal(registered.some((row) => row.id === 's-match'), false)
-  matched.ctx.presetId = 'lingsnow'
-  listeners.get('agent-preset/selected')('s-match', 'lingsnow')
+  matched.ctx.presetId = 'example_persona'
+  listeners.get('agent-preset/selected')('s-match', 'example_persona')
   assert.deepEqual(feature.mountedNames('s-match').sort(), [QQ_PROACTIVE_TOOL, TELEGRAM_PROACTIVE_TOOL].sort())
 
   cfg = { ...cfg, telegramProactiveSendEnabled: false, qqProactiveSendEnabled: false }

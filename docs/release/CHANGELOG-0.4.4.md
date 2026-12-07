@@ -34,7 +34,7 @@
 - 门控按本机 `dsh-app-boot@0.2.2-rc.5`：有 `engines.dsh` 时只看它。不看 `peerDependenciesMeta.optional`。没有声明时跳过，跳过不是兼容。不匹配时宿主禁用插件，`settings.section` 不会注册。
 - 三层 inject 分开：`package.json` 的 `dsh.client.inject` 是 `@deepseek-ai/dsh-client-ui-renderer` 与 `@deepseek-ai/dsh-client-ui-conversation`；`lib/client.js` 是服务名 `slots`、`sessions`、`uiConversation`；`src/index.mjs` 是 `tools`、`agents`、`sessions`、`sessionController`、`schedule`。
 - `./client` 是浏览器入口。Node 里 import 失败不算客户端失败。
-- 本机 Desktop 在 `C:\Users\10917\AppData\Local\Programs\DeepSeek Harness\resources\app.asar`，版本是 `0.2.2-rc.5`。除了这个精确版本，不宣称其他 `0.2.x` 已兼容。宿主从 `0.2.1-rc.5` 升上来之后，旧的精确声明会让设置页失去「工作组件」。
+- 本机 Desktop 在 `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app.asar`，版本是 `0.2.2-rc.5`。除了这个精确版本，不宣称其他 `0.2.x` 已兼容。宿主从 `0.2.1-rc.5` 升上来之后，旧的精确声明会让设置页失去「工作组件」。
 
 ## 通道、记忆、会话、视频、GameBot
 

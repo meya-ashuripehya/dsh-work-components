@@ -1,5 +1,5 @@
 /**
- * Cross-session memory feature: mount list/search tools when enabled (default on).
+ * Cross-session memory feature: mount list/search tools when enabled (default off).
  * Wires person-memory provider, preset JSONL write runtime, and inbound inject.
  */
 import { createCrossSessionTools } from './cross-session-tools.mjs'
@@ -33,7 +33,7 @@ export function createCrossSessionFeature(ctx, getConfig, options = {}) {
       const nested = cfg.crossSessionMemory && typeof cfg.crossSessionMemory === 'object'
         ? cfg.crossSessionMemory
         : {}
-      const enabled = cfg.crossSessionMemoryEnabled !== false && nested.enabled !== false
+      const enabled = cfg.crossSessionMemoryEnabled === true && nested.enabled !== false
       return {
         enabled,
         config: cfg,
@@ -66,7 +66,7 @@ export function createCrossSessionFeature(ctx, getConfig, options = {}) {
     refreshProvider()
     const cfg = getConfig() || {}
     const nested = cfg.crossSessionMemory && typeof cfg.crossSessionMemory === 'object' ? cfg.crossSessionMemory : null
-    const enabled = cfg.crossSessionMemoryEnabled !== false && (nested ? nested.enabled !== false : true)
+    const enabled = cfg.crossSessionMemoryEnabled === true && (nested ? nested.enabled !== false : true)
     const snap = enabled ? '1' : '0'
     if (snap === snapshot) return
     const gen = ++state.gen

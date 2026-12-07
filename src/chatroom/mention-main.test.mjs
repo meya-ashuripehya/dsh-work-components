@@ -12,7 +12,7 @@ import { resolveSeats } from './seats.mjs'
 import { firstNamedSeat, seatNames } from './directives.mjs'
 
 const SEATS = resolveSeats({ chatroomSeats: [
-  { id: 'seat-1', name: 'deepseek', provider: 'deepseek', model: 'm', preset: 'lingsnow' },
+  { id: 'seat-1', name: 'deepseek', provider: 'deepseek', model: 'm', preset: 'example_persona' },
   { id: 'seat-2', name: 'grok', provider: 'xai', model: 'm', preset: 'grok' },
   { id: 'seat-3', name: 'GPT', provider: 'openai', model: 'm', preset: 'chatgpt', leader: true },
   { id: 'seat-4', name: 'Claude', provider: 'claude', model: 'm', preset: 'claude', aliases: ['克劳德'] },
@@ -40,9 +40,9 @@ test('firstNamedSeat: case-insensitive; @Name; Chinese neighbours; aliases, ids,
   assert.equal(named('克劳德你看看'), 'seat-4') // 别名
   assert.equal(named('seat-5 你说'), 'seat-5') // 编号
   assert.equal(named('ChatGPT 你怎么看'), 'seat-3') // 预设编号
-  assert.equal(named('灵雪你来答', { presetNames: { lingsnow: '灵雪' } }), 'seat-1') // 预设显示名
+  assert.equal(named('灵雪你来答', { presetNames: { example_persona: '灵雪' } }), 'seat-1') // 预设显示名
   assert.equal(named('灵雪你来答'), null)
-  assert.deepEqual(seatNames(SEATS[0], { lingsnow: '灵雪' }), ['deepseek', 'seat-1', 'lingsnow', '灵雪'])
+  assert.deepEqual(seatNames(SEATS[0], { example_persona: '灵雪' }), ['deepseek', 'seat-1', 'example_persona', '灵雪'])
   assert.deepEqual(seatNames({ id: 'x', name: 'GPT', aliases: ['g', 'gpt'] }), ['GPT']) // 单个 ASCII 字符与重复不收
 })
 
@@ -79,9 +79,9 @@ async function fixture({ script = {}, budget = 6, presetNames, toolkit: withTool
   const toolkit = withTools ? createChatroomTools({ roomDir: (id) => join(dir, 'rooms', id), getTools: () => ({ schemas: () => [] }), getLlm: () => null, getSettings: () => ({ enabled: false }), providers: async () => ({ available: false, providers: [] }) }) : null
   const mod = createModerator({
     store, call, toolkit, presetNames, saveRoomControl: async () => ({}), emit: (_r, e) => events.push(e),
-    getRoomConfig: () => ({ seats: SEATS, userName: 'Shiro', maxTokens: 100, budget, defaultMain: 'deepseek', tools: { enabled: false }, attachments: { enabled: false } }),
+    getRoomConfig: () => ({ seats: SEATS, userName: 'ExampleUser', maxTokens: 100, budget, defaultMain: 'deepseek', tools: { enabled: false }, attachments: { enabled: false } }),
   })
-  const say = async (text) => { seen.length = 0; const r = await mod.post(room.id, text, { owner: true, source: 'local', userName: 'Shiro' }); await r.promise; return mod.status(room.id).task }
+  const say = async (text) => { seen.length = 0; const r = await mod.post(room.id, text, { owner: true, source: 'local', userName: 'ExampleUser' }); await r.promise; return mod.status(room.id).task }
   return { store, room, mod, seen, events, fail, say, done: () => rm(dir, { recursive: true, force: true }) }
 }
 
@@ -142,7 +142,7 @@ test('moderator: disabled members are ignored; AI replies naming someone do not 
 
 test('moderator: preset display names count (via presetNames), refreshed per user message', async () => {
   let calls = 0
-  const f = await fixture({ presetNames: async () => { calls++; return { lingsnow: '灵雪', claude: 'Claude 助手' } } })
+  const f = await fixture({ presetNames: async () => { calls++; return { example_persona: '灵雪', claude: 'Claude 助手' } } })
   try {
     let t = await f.say('Gemini 先别说，灵雪你来')
     assert.equal(t.main, 'seat-5') // 仍按位置：Gemini 在前

@@ -80,7 +80,7 @@ test('telegram replaces the table image and the owner gate does not leave card a
     assert.equal(sent.length, before)
     closeSession()
 
-    const view = await openSession({ skipSource: true, seed, sessionId: 'agent-tg', origin, persist: true, playerName: 'Shiro' })
+    const view = await openSession({ skipSource: true, seed, sessionId: 'agent-tg', origin, persist: true, playerName: 'ExampleUser' })
     assert.equal(sent.length, 1)
     assert.equal(sent[0].chatId, '900')
     assert.match(sent[0].caption, /暗牌/)
@@ -107,7 +107,7 @@ test('telegram replaces the table image and the owner gate does not leave card a
     closeSession()
 
     const group = { channel: 'telegram', chatId: '901', threadId: '', conversationType: 'group', starterId: '5', messageId: null }
-    await openSession({ skipSource: true, seed, sessionId: 'agent-g', origin: group, persist: true, playerName: 'Shiro' })
+    await openSession({ skipSource: true, seed, sessionId: 'agent-g', origin: group, persist: true, playerName: 'ExampleUser' })
     await whenCardsPublished()
     assert.deepEqual(await handleCardInbound({ chatId: '901', senderId: '9', text: 'hit' }), { notice: '只有发起这手的人可以要牌或停牌' })
     assert.equal(await handleCardInbound({ chatId: '901', senderId: '9', text: 'hit, 帮我看一眼' }), null)

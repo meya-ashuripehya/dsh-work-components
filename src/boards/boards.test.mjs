@@ -106,9 +106,9 @@ test('download status is one row per game', async () => {
 test('names, license, engines, one session', async () => {
   assert.equal(playerName(''), 'user')
   assert.equal(playerName('   '), 'user')
-  assert.equal(playerName(' Shiro '), 'Shiro')
+  assert.equal(playerName(' ExampleUser '), 'ExampleUser')
   assert.equal(humanMovePrompt('  ', '车1进1'), 'user下在了车1进1,现在是你的回合')
-  assert.equal(humanMovePrompt('Shiro', 'e2e4'), 'Shiro下在了e2e4,现在是你的回合')
+  assert.equal(humanMovePrompt('ExampleUser', 'e2e4'), 'ExampleUser下在了e2e4,现在是你的回合')
   assert.equal(isMitLicense('GNU GENERAL PUBLIC LICENSE'), false)
   assert.equal(isMitLicense(MIT), true)
 

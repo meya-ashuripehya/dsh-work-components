@@ -196,7 +196,7 @@ test('旧存档（无 teams）续局为不组队', () => withData(async () => {
   mkdirSync(savesDir(), { recursive: true })
   writeFileSync(saveFileFor(key, 'uno'), JSON.stringify({
     version: 1, game: 'uno', contextKey: key, id: 'old44444', seed: 4, actions: [], options: { players: 4, drawChoice: true }, mode: 'versus', over: null,
-    playerName: 'Shiro', telegram: null, createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z',
+    playerName: 'ExampleUser', telegram: null, createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z',
   }) + '\n', 'utf8')
   const view = await openSession({ game: 'uno', perspective: 'agent', mode: 'versus', skipSource: true, sessionId: 'old4', persist: true })
   assert.equal(view.id, 'old44444')

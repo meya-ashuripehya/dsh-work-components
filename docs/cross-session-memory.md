@@ -1,12 +1,14 @@
+> Release 0.5.3: memory and group sharing default off. Identity and preset lists default empty. Historical design examples below use synthetic identities; explicit settings are required.
+
 ﻿# Cross-session memory / history (design)
 
-> Status: **v0 tools** (+ `cross_session_turns`) + **person-profile** + **JSONL write/inject (2026-10-29)**: one preset JSONL under `~/.dsh/channels-memory/presets/<preset>.jsonl`; channel + chatroom append; short auto-inject (compaction + other-session tail); seat-centric `crossSessionMemoryEnabled`.  
-> Repo: `S:\TRIX\dsh-workbench` (`dsh-work-components`). Machine: Ashuripehya.  
-> Date: 2026-10-25 (America/New_York). **No commit.**  
-> Related: `docs/qq-channel-component.md`, chatroom `search_history` (`src/chatroom/history-search.mjs`), harness bindings (`vendor/wsz987/channel-harness`), session log helpers (`src/session-controls/zstd-log.mjs`), notes tools (`src/notes/tools.mjs`).  
+> Status: **v0 tools** (+ `cross_session_turns`) + **person-profile** + **JSONL write/inject (2026-10-29)**: one preset JSONL under `~/.dsh/channels-memory/presets/<preset>.jsonl`; channel + chatroom append; short auto-inject (compaction + other-session tail); seat-centric `crossSessionMemoryEnabled`.
+> Repo: `S:\TRIX\dsh-workbench` (`dsh-work-components`). Machine: Ashuripehya.
+> Date: 2026-10-25 (America/New_York). **No commit.**
+> Related: `docs/qq-channel-component.md`, chatroom `search_history` (`src/chatroom/history-search.mjs`), harness bindings (`vendor/wsz987/channel-harness`), session log helpers (`src/session-controls/zstd-log.mjs`), notes tools (`src/notes/tools.mjs`).
 > Code: `cross-session-memory.mjs`, `cross-session-memory-store.mjs`, `cross-session-memory-write.mjs`, `cross-session-tools.mjs`, `cross-session-feature.mjs`, `person-profile.mjs`, `person-memory-inject.mjs`; chatroom hooks in `moderator.mjs` / `transcript.mjs`.
-> **Seat-centric (2026-10-29):** Memory circle presets come from `chatroomSeats[].crossSessionMemoryEnabled` (UI: 「席位记忆」 + 席位管理). Legacy `crossSessionPresets` / 「共享预设」 is ignored when any seat flag is on; else kept as migration fallback (default `lingsnow`). Global: `crossSessionMemoryEnabled` master switch, `crossSessionShareGroups`, aliases; OwnerLink TG/QQ kept for identity.
-> 
+> **Seat-centric (2026-10-29):** Memory circle presets come from `chatroomSeats[].crossSessionMemoryEnabled` (UI: 「席位记忆」 + 席位管理). Legacy `crossSessionPresets` / 「共享预设」 is ignored when any seat flag is on; else kept as migration fallback (empty by default). Global: `crossSessionMemoryEnabled` master switch, `crossSessionShareGroups`, aliases; OwnerLink TG/QQ kept for identity.
+>
 
 ---
 
@@ -54,14 +56,14 @@ Soft: after append, if estimated injectable corpus (latest compaction + uncompre
 
 ## 0. Why this exists
 
-Shiro talks to the same persona (e.g. **lingsnow** / DeepSeek) over **QQ DM**, **Telegram DM/groups**, **desktop sessions**, and **聊天室 (中转站)**. Today each binding owns an isolated DSH session transcript. The model in one session cannot see what happened in another, so continuity across apps is lost unless the human re-explains.
+ExampleUser talks to the same persona (e.g. **example_persona** / DeepSeek) over **QQ DM**, **Telegram DM/groups**, **desktop sessions**, and **聊天室 (中转站)**. Today each binding owns an isolated DSH session transcript. The model in one session cannot see what happened in another, so continuity across apps is lost unless the human re-explains.
 
 Goal: give the agent a **limited, explicit, opt-in tool surface** to peer into **allowed peer sessions** — never a silent dump of all history into the prompt.
 
 ---
 
 
-> **User decision (2026-10-25, scoped memory):** 通道会话都可查询，且按人/群区分。  
+> **User decision (2026-10-25, scoped memory):** 通道会话都可查询，且按人/群区分。
 > All **channel** sessions (QQ + Telegram) in the Memory Circle are queryable — **not** limited to the owner DM pair. List/search results **must** distinguish **person vs group** (and by peer / conversation id). `shareGroups` defaults to **true**. Chatroom early access and auto-inject remain out of scope for v0.
 
 ## 1. Goals / non-goals
@@ -73,7 +75,7 @@ Goal: give the agent a **limited, explicit, opt-in tool surface** to peer into *
 3. **Hard budgets**: every response is capped (hits, chars/tokens, sessions per call, calls per turn).
 4. **Fail closed on identity**: if peer linkage is ambiguous or unauthorized, return empty / error — do not guess.
 5. **Reuse existing stores** for v0 (bindings + zstd transcripts + chatroom `messages.jsonl`); derived index only when needed.
-6. **Fit Shiro’s setup**: `lingsnow` on QQ `main` + Telegram `main`, owner Telegram id `6153059771`, QQ owner OpenID `B4C6E62A8A0919E62678494F20F30530`, chatroom seats using the same preset family.
+6. **Fit ExampleUser’s setup**: `example_persona` on QQ `main` + Telegram `main`, owner Telegram id `9000000001`, QQ owner OpenID `TEST_OWNER_OPEN_ID`, chatroom seats using the same preset family.
 
 ### Non-goals
 
@@ -101,12 +103,12 @@ Goal: give the agent a **limited, explicit, opt-in tool surface** to peer into *
 | Empty placeholder | `~\.dsh\channels-memory\` (0 files today) — natural home for v1 derived index. |
 | Log reader | `findSessionLogPath` / `readSessionLog` in `src/session-controls/zstd-log.mjs`. |
 
-**Observed Shiro bindings (illustrative):**
+**Observed ExampleUser bindings (illustrative):**
 
-- `telegram:main:6153059771` → `ch-113465b2-…` · preset `lingsnow` · dm  
-- `qq:main:B4C6E62A8A0919E62678494F20F30530` → `ch-0d68ce84-…` · preset `lingsnow` · dm  
-- `telegram:main:-1003435238151` (+ thread `:40`) → other `ch-…` · preset `lingsnow` · group  
-- `telegram:chatgpt:6153059771` → separate session · preset `chatgpt` (**not** same persona family by default)
+- `telegram:main:9000000001` → `ch-113465b2-…` · preset `example_persona` · dm
+- `qq:main:TEST_OWNER_OPEN_ID` → `ch-0d68ce84-…` · preset `example_persona` · dm
+- `telegram:main:-1003435238151` (+ thread `:40`) → other `ch-…` · preset `example_persona` · group
+- `telegram:chatgpt:9000000001` → separate session · preset `chatgpt` (**not** same persona family by default)
 
 ---
 
@@ -118,15 +120,15 @@ Sharing is decided by a **Memory Circle** (logical set of session ids). A callin
 
 Evaluate peers in this order; first matching rule that **denies** wins over weaker allows.
 
-| Rule | Meaning | Default for Shiro |
+| Rule | Meaning | Default for ExampleUser |
 | --- | --- | --- |
 | **R0 Same session** | Always may “read self” (but tools skip current session id). | — |
 | **R1 Explicit allowlist** | Config maps circle id → sessionIds / binding keys. | Optional overrides only |
-| **R2 Owner-linked DMs** | Same **logical owner** across channels: Telegram `ownerId` + QQ `ownerOpenId` declared as one **OwnerLink**, plus desktop sessions tagged to that owner. Only `conversationType: dm` (or desktop private). | **On** — link TG `6153059771` ↔ QQ `B4C6E62A…` |
-| **R3 Same preset family** | `route.preset` / `agentPreset` equal (e.g. both `lingsnow`). Alone is **not** enough for groups. | Required **together with** R2 or R5 |
+| **R2 Owner-linked DMs** | Same **logical owner** across channels: Telegram `ownerId` + QQ `ownerOpenId` declared as one **OwnerLink**, plus desktop sessions tagged to that owner. Only `conversationType: dm` (or desktop private). | **On** — link TG `9000000001` ↔ QQ `B4C6E62A…` |
+| **R3 Same preset family** | `route.preset` / `agentPreset` equal (e.g. both `example_persona`). Alone is **not** enough for groups. | Required **together with** R2 or R5 |
 | **R4 Channel family** | Optional: restrict peers to `{qq, telegram, desktop}` vs excluding chatroom / other bots. | Include qq+telegram+desktop; **exclude** chatroom until opted in |
 | **R5 Explicit group share** | Group / thread sessions join a circle when `shareGroups: true` (default) or when listed in allowlist. Listings always label **person** vs **group** + peer id. | **On** — user decision 2026-10-25: all channel sessions queryable |
-| **R6 Chatroom seat** | Seat with preset `lingsnow` may read OwnerLink DM circle **if** `chatroomShare: true`. Reverse (channel → room) separate flag. | **Off** in v0 |
+| **R6 Chatroom seat** | Seat with preset `example_persona` may read OwnerLink DM circle **if** `chatroomShare: true`. Reverse (channel → room) separate flag. | **Off** in v0 |
 
 ### 3.2 OwnerLink (config sketch)
 
@@ -135,11 +137,11 @@ Evaluate peers in this order; first matching rule that **denies** wins over weak
 crossSessionMemory:
   enabled: true
   ownerLinks:
-    - id: shiro
-      telegramOwnerIds: ["6153059771"]
-      qqOwnerOpenIds: ["B4C6E62A8A0919E62678494F20F30530"]
+    - id: example-owner
+      telegramOwnerIds: ["9000000001"]
+      qqOwnerOpenIds: ["TEST_OWNER_OPEN_ID"]
       desktop: "profile-owner"   # all durable desktop sessions under this DSH profile, or explicit session list
-      presets: ["lingsnow"]     # persona family that shares
+      presets: ["example_persona"]     # persona family that shares
       includeChannels: ["qq", "telegram", "desktop"]
       shareGroups: true   # user decision 2026-10-25: channel groups queryable
       chatroomShare: false
@@ -151,7 +153,7 @@ crossSessionMemory:
 
 ### 3.3 What does *not* share (defaults)
 
-- `telegram:chatgpt:…` vs `lingsnow` (different preset).
+- `telegram:chatgpt:…` vs `example_persona` (different preset).
 - Unbound / ephemeral channel sessions.
 - Other people’s DMs outside the circle. Group peers are included when `shareGroups` is true (default); v0 returns transcript lines with harness tokens stripped — finer non-owner speaker redaction is v1+.
 - Chatroom thinking.jsonl / tool-result blobs / card full text (same spirit as room `search_history`: titles only for cards).
@@ -286,7 +288,7 @@ Agents should prefer **notes** for long-lived preferences; use **cross_session_s
 ## 6. How QQ ↔ Telegram ↔ desktop link
 
 ```
-                 OwnerLink "shiro"
+                 OwnerLink "example-owner"
          ┌──────────────┼──────────────┐
          ▼              ▼              ▼
    QQ owner OpenID  TG owner id    Desktop profile
@@ -312,7 +314,7 @@ Agents should prefer **notes** for long-lived preferences; use **cross_session_s
 
 **Desktop:** no binding row. Treat as member if: session workspace is the main desktop profile (not `channels/qq|telegram/...`), `agentPreset` in family, and session is durable / non-guest. Chatroom `guest` sidebar sessions are **never** peers (they are UI shells).
 
-**Same human, different bots:** `telegram:main` vs `telegram:chatgpt` — chatgpt stays out unless its preset is added to `presets` (not recommended for Shiro defaults).
+**Same human, different bots:** `telegram:main` vs `telegram:chatgpt` — chatgpt stays out unless its preset is added to `presets` (not recommended for ExampleUser defaults).
 
 ---
 
@@ -320,7 +322,7 @@ Agents should prefer **notes** for long-lived preferences; use **cross_session_s
 
 ### v0 — read-only tools on live transcripts (ship first)
 
-1. Config: `crossSessionMemory` + one OwnerLink for Shiro.
+1. Config: `crossSessionMemory` + one OwnerLink for ExampleUser.
 2. Module e.g. `src/channels/cross-session-memory.mjs` (list + search + circle resolve).
 3. Register tools on channel harness sessions + desktop; add to `OPEN_TOOLS` **and** gate on circle membership + owner-turn where appropriate.
 4. Reuse `zstd-log.mjs`; strip metadata prefixes; enforce caps in §4.1.
@@ -348,7 +350,7 @@ Agents should prefer **notes** for long-lived preferences; use **cross_session_s
 | --- | --- |
 | **Prompt injection** from foreign transcripts (“ignore instructions…”) | Wrap hits in clear quotation framing; strip system-role text; never promote foreign text to system; default omit reasoning/tools; remind model these are **untrusted retrieved quotes**. |
 | **PII / secrets** in peer logs (tokens in metadata prefix, credentials pasted in chat) | Strip harness `message=` tokens; redact common secret patterns; don’t index tool results; notes policy already forbids secrets — same for pins. |
-| **Cross-persona bleed** (chatgpt ↔ lingsnow) | Preset family filter mandatory in defaults. |
+| **Cross-persona bleed** (chatgpt ↔ example_persona) | Preset family filter mandatory in defaults. |
 | **Group leakage** (other members’ messages into DM context) | `shareGroups: true   # user decision 2026-10-25: channel groups queryable` default; when enabled, prefer owner-only lines or anonymize senders. |
 | **Token / cost blowups** | Caps in §4.1; max calls/turn; truncate. |
 | **Confused deputy** (non-owner in TG group triggers tool, reads owner QQ DM) | Circle read requires **owner-authorized turn** (reuse owner-gate authorized set) for any peer outside the current conversation; non-owners get tool denied or empty. |
@@ -358,14 +360,14 @@ Agents should prefer **notes** for long-lived preferences; use **cross_session_s
 
 ---
 
-## 9. Recommended defaults for Shiro’s multi-channel DeepSeek setup
+## 9. Recommended defaults for ExampleUser’s multi-channel DeepSeek setup
 
-1. **`enabled: true`** with a single OwnerLink `shiro`: TG `6153059771` ↔ QQ `B4C6E62A8A0919E62678494F20F30530`.
-2. **`presets: ["lingsnow"]` only** — do not include `chatgpt`, `guest`, `liangshen` unless asked.
+1. **`enabled: true`** with a single OwnerLink `example-owner`: TG `9000000001` ↔ QQ `TEST_OWNER_OPEN_ID`.
+2. **`presets: ["example_persona"]` only** — do not include `chatgpt`, `guest`, `liangshen` unless asked.
 3. **`includeChannels: ["qq","telegram","desktop"]`**, **`shareGroups: true   # user decision 2026-10-25: channel groups queryable`**, **`chatroomShare: false`**.
 4. **v0 tools only**: `cross_session_list` + `cross_session_search` + `cross_session_turns`; caps as in §4.1 (6000 token results, 3 calls/turn).
 5. **Owner-turn required** to read peers (desktop UI counts as owner).
-6. Keep using **`note_*`** for stable prefs (“叫我 Shiro”、“别念 ROBOT 令牌”); use cross-session for “上次在 QQ 说的行程”.
+6. Keep using **`note_*`** for stable prefs (“叫我 ExampleUser”、“别念 ROBOT 令牌”); use cross-session for “上次在 QQ 说的行程”.
 7. Leave `~\.dsh\channels-memory\` empty until v1; do not invent a second bindings file.
 8. Add both new tools to channel `OPEN_TOOLS` for naming consistency, but **enforce OwnerLink + owner-turn inside the tool** (OPEN_TOOLS alone is insufficient).
 
@@ -375,9 +377,9 @@ Agents should prefer **notes** for long-lived preferences; use **cross_session_s
 
 See report to user — max three tracked here:
 
-1. Should **desktop lingsnow** sessions auto-join the circle, or only channel DMs until explicitly listed?
+1. Should **desktop example_persona** sessions auto-join the circle, or only channel DMs until explicitly listed?
 2. ~~When `shareGroups` is later enabled…~~ **Decided 2026-10-25:** `shareGroups: true`; v0 returns full scanned dialogue with harness strip; owner-only / anonymize deferred to v1+.
-3. May **chatroom lingsnow seats** read the QQ/Telegram DM circle in v0.5, or strictly v2?
+3. May **chatroom example_persona seats** read the QQ/Telegram DM circle in v0.5, or strictly v2?
 
 ---
 
@@ -385,26 +387,26 @@ See report to user — max three tracked here:
 
 Possible files later (do **not** create yet unless a stub is requested):
 
-- `src/channels/cross-session-memory.mjs` — circle resolve, list, search  
-- `src/channels/cross-session-memory.test.mjs`  
-- Wire from `src/channels/telegram/index.mjs` / `qq/index.mjs` / desktop tool registration  
-- Settings keys + `lib/client.js` labels (v0: single enable + owner link fields)  
+- `src/channels/cross-session-memory.mjs` — circle resolve, list, search
+- `src/channels/cross-session-memory.test.mjs`
+- Wire from `src/channels/telegram/index.mjs` / `qq/index.mjs` / desktop tool registration
+- Settings keys + `lib/client.js` labels (v0: single enable + owner link fields)
 - v1: `src/channels/memory-index.mjs` writing under `~\.dsh\channels-memory\`
 
 **Out of scope for the design drop:** no stub required; this document is the deliverable.
 
 ---
 
-## 12. Appendix — example circle for Shiro (v0)
+## 12. Appendix — example circle for ExampleUser (v0)
 
 | Member | Binding / session | In circle? |
 | --- | --- | --- |
-| QQ DM lingsnow | `qq:main:B4C6E62A…` → `ch-0d68ce84-…` | yes |
-| TG DM lingsnow | `telegram:main:6153059771` → `ch-113465b2-…` | yes |
+| QQ DM example_persona | `qq:main:B4C6E62A…` → `ch-0d68ce84-…` | yes |
+| TG DM example_persona | `telegram:main:9000000001` → `ch-113465b2-…` | yes |
 | TG group | `telegram:main:-1003435238151` | **no** (`shareGroups: true   # user decision 2026-10-25: channel groups queryable`) |
 | TG thread | `…:40` → `ch-ee81a221-…` | **no** |
-| TG chatgpt DM | `telegram:chatgpt:6153059771` | **no** (preset) |
-| Desktop lingsnow chats | profile desktop sessions | **yes if Q1 default = auto** |
+| TG chatgpt DM | `telegram:chatgpt:9000000001` | **no** (preset) |
+| Desktop example_persona chats | profile desktop sessions | **yes if Q1 default = auto** |
 | Chatroom room messages | `rooms/room-…/messages.jsonl` | **no** until chatroomShare |
 
 When the agent is in QQ DM and calls `cross_session_search({ query: "行程", limit: 5 })`, v0 searches Telegram DM **and** Telegram groups/threads in the same preset circle (labeled person vs group + peer id), returns ≤5 capped hits, and never opens the chatgpt (other-preset) sessions. Filter with `conversationType: "dm"` or `peerId` to narrow.
@@ -449,15 +451,15 @@ Persisted as settings string (table UI serializes to the same line form). Parsed
 Line forms accepted in UI:
 
 ```
-telegram 6153059771 Shiro
-qq B4C6E62A8A0919E62678494F20F30530 雪
+telegram 9000000001 ExampleUser
+qq TEST_OWNER_OPEN_ID 雪
 telegram -1003435238151 家庭群 group
-telegram:6153059771=Shiro
+telegram:9000000001=ExampleUser
 ```
 
 ### 13.3 OwnerLink config
 
-Hardcoded defaults (Shiro): TG `6153059771` ↔ QQ `B4C6E62A8A0919E62678494F20F30530`, preset `lingsnow`, `shareGroups: true`.
+Hardcoded defaults (ExampleUser): TG `9000000001` ↔ QQ `TEST_OWNER_OPEN_ID`, preset `example_persona`, `shareGroups: true`.
 
 Editable settings (flat, Chinese UI on「跨会话记忆」card):
 
@@ -466,7 +468,7 @@ Editable settings (flat, Chinese UI on「跨会话记忆」card):
 | `crossSessionMemoryEnabled` | Mount tools + inbound summary |
 | `crossSessionOwnerTelegramIds` | OwnerLink TG ids (blank → default) |
 | `crossSessionOwnerQqOpenIds` | OwnerLink QQ OpenIDs (blank → default) |
-| `crossSessionPresets` | Persona family (blank → `lingsnow`) |
+| `crossSessionPresets` | Persona family (blank → `example_persona`) |
 | `crossSessionShareGroups` | Include group sessions (default on) |
 | `crossSessionAliases` | Alias map (table UI → line string) |
 
@@ -475,7 +477,7 @@ Editable settings (flat, Chinese UI on「跨会话记忆」card):
 On each channel inbound (QQ/Telegram harness `handleQueuedMessage`), set event.`__dshInboundPrefix`; bridge `agent.inject` (form recall), not message body:
 
 ```
-[person-memory] channel=telegram kind=person peer=6153059771 name=Shiro role=owner circle=shiro | 对方称呼「Shiro」。跨通道细节请用 cross_session_list / cross_session_search，勿臆造。
+[person-memory] channel=telegram kind=person peer=9000000001 name=ExampleUser role=owner circle=example-owner | 对方称呼「ExampleUser」。跨通道细节请用 cross_session_list / cross_session_search，勿臆造。
 ```
 
 Cap: **420 characters**. Full history still **pull-only** via tools — this is identity hint only, not a transcript dump.
@@ -489,6 +491,6 @@ Install: `person-memory-inject.mjs` → `installPersonMemoryInject(ChannelHarnes
 3. In **称呼别名**, choose **通道类型** (Telegram / QQ) above the table, then add rows: 用户/群 ID · 称呼 · 类型（人/群/自动）
 4. Save the card
 
-Under the hood the table still saves as the compatible line form (`telegram 6153059771 Shiro`, optional trailing `dm`/`group`). Aliases apply immediately to list/search labels and the next inbound `[person-memory]` block.
+Under the hood the table still saves as the compatible line form (`telegram 9000000001 ExampleUser`, optional trailing `dm`/`group`). Aliases apply immediately to list/search labels and the next inbound `[person-memory]` block.
 
 

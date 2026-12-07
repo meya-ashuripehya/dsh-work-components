@@ -1,4 +1,5 @@
-import { test } from 'node:test'
+import { configureCwdPolicy } from './cwd.mjs'
+import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   noteCwdOptOut,
@@ -26,19 +27,19 @@ function session(id, events = []) {
   const bySeq = new Map(events.map((event) => [event.seq, event]))
   return {
     id,
-    header: { agentPreset: 'lingsnow' },
+    header: { agentPreset: 'example_persona' },
     surface: { nodes: events.map((event) => event.seq) },
     eventAt: (seq) => bySeq.get(seq),
   }
 }
 
 test('preset selection events override the immutable session header', () => {
-  const selected = { header: { agentPreset: 'lingsnow' }, snapshotEvents: () => [
+  const selected = { header: { agentPreset: 'example_persona' }, snapshotEvents: () => [
     { type: 'agent-preset/selected', data: { agentPreset: 'guest' } },
     { type: 'agent-preset/selected', data: { agentPreset: 'first50-find-tools' } },
   ] }
   assert.equal(currentSessionPreset(selected), 'first50-find-tools')
-  assert.equal(currentSessionPreset(session('old')), 'lingsnow')
+  assert.equal(currentSessionPreset(session('old')), 'example_persona')
 })
 
 test('new opted-out session drops working-directory before the first snapshot', async () => {
@@ -108,3 +109,5 @@ test('request admission cannot restore required cwd for first50, including exist
   unwrapSystemPromptForCwd(systemPrompt)
   assert.equal(systemPrompt.refreshContext, original)
 })
+
+beforeEach(() => configureCwdPolicy({ cwdOptOutPresets: 'example_persona example_persona-chat guest claude chatgpt gemini grok', toolFreePresets: 'first50-find-tools' }))

@@ -6,7 +6,7 @@ const seat = { id: 'claude', name: 'Claude', enabled: true }
 const seats = [seat]
 
 test('roomRules omits Minecraft lines without mcInfo', () => {
-  const text = roomRules({ seat, seats, userName: 'Shiro' })
+  const text = roomRules({ seat, seats, userName: 'ExampleUser' })
   assert.doesNotMatch(text, /Minecraft seat/)
 })
 
@@ -14,7 +14,7 @@ test('roomRules injects mcInfo lines when present', () => {
   const text = roomRules({
     seat,
     seats,
-    userName: 'Shiro',
+    userName: 'ExampleUser',
     mcInfo: { lines: ['- Minecraft seat: you have NPC code "claude". Status: connected. last_error: none.'] },
   })
   assert.match(text, /Minecraft seat: you have NPC code "claude"/)

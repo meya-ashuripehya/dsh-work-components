@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { writeSessionLog } from '../session-controls/zstd-log.mjs'
 import {
   CAPS,
-  DEFAULT_CONFIG,
   sessionTurns,
   TOOL_NAMES,
   TURNS_NAME,
@@ -14,8 +13,10 @@ import {
 import { createCrossSessionTools } from './cross-session-tools.mjs'
 import { OPEN_TOOLS } from './telegram/owner-gate.mjs'
 
-const QQ_OWNER = 'B4C6E62A8A0919E62678494F20F30530'
-const TG_OWNER = '6153059771'
+const QQ_OWNER = 'TEST_OWNER_OPEN_ID'
+const TG_OWNER = '9000000001'
+const DEFAULT_CONFIG = { enabled: true, ownerLinks: [{ id: 'test', telegramOwnerIds: [TG_OWNER], qqOwnerOpenIds: [QQ_OWNER], presets: ['example_persona'], includeChannels: ['qq', 'telegram'], shareGroups: true, chatroomShare: false, allowlistSessionIds: [], denylistSessionIds: [] }] }
+
 
 function bindings() {
   return {
@@ -23,13 +24,13 @@ function bindings() {
       channelId: 'telegram', accountId: 'main', conversationId: TG_OWNER,
       conversationType: 'dm', senderId: TG_OWNER,
       sessionId: 'ch-tg-dm', durability: 'durable',
-      route: { preset: 'lingsnow' }, schemaVersion: 3, updatedAt: 300,
+      route: { preset: 'example_persona' }, schemaVersion: 3, updatedAt: 300,
     },
     [`qq:main:${QQ_OWNER}`]: {
       channelId: 'qq', accountId: 'main', conversationId: QQ_OWNER,
       conversationType: 'dm', senderId: QQ_OWNER,
       sessionId: 'ch-qq-dm', durability: 'durable',
-      route: { preset: 'lingsnow' }, schemaVersion: 3, updatedAt: 200,
+      route: { preset: 'example_persona' }, schemaVersion: 3, updatedAt: 200,
     },
   }
 }
@@ -62,7 +63,7 @@ test('sessionTurns: count only vs window of 10 around turn', async () => {
     })
   }
   writeSessionLog(join(sessDir, 'session.v4.jsonl.zstd'), {
-    type: 'session', version: 4, id: 'ch-tg-dm', agentPreset: 'lingsnow',
+    type: 'session', version: 4, id: 'ch-tg-dm', agentPreset: 'example_persona',
   }, events)
 
   const findSessionLogPath = (id) => (id === 'ch-tg-dm' ? join(sessDir, 'session.v4.jsonl.zstd') : null)

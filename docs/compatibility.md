@@ -23,7 +23,7 @@
 | `0.2.0-rc.2` | 不匹配，未验证 | 未运行 |
 | `0.2.0` | 不匹配，不宣称兼容 | 未运行 |
 | 其他 `0.2.x` | 不宣称 | 未运行 |
-| 本机 Desktop | `C:\Users\10917\AppData\Local\Programs\DeepSeek Harness\resources\app.asar` 是 `@deepseek-ai/dsh-desktop` `0.2.2-rc.5` | 见验证记录 |
+| 本机 Desktop | `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app.asar` 是 `@deepseek-ai/dsh-desktop` `0.2.2-rc.5` | 见验证记录 |
 
 捆绑进 `devDependencies` 的宿主包没有抄进 `peerDependencies`。
 

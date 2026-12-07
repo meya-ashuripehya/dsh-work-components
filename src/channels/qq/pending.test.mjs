@@ -394,7 +394,7 @@ test('store: persists lastText/lastMessageId for authorize replay', async () => 
     const store = createQQPending(file)
     await store.record({
       kind: 'group', groupId: GROUP_A, preview: 'deepsleep', text: 'deepsleep hello',
-      messageId: 'm9', mentionedBot: true, lastSenderId: STRANGER, lastSenderName: 'Shiro', accountId: 'main',
+      messageId: 'm9', mentionedBot: true, lastSenderId: STRANGER, lastSenderName: 'ExampleUser', accountId: 'main',
     })
     const g = await store.getGroup(GROUP_A)
     assert.equal(g.lastText, 'deepsleep hello')

@@ -52,7 +52,7 @@ export function roomRules({ seat, seats, userName, rules, mainName, toolsInfo, v
     `- Nothing to add? Reply exactly ${PASS_TOKEN} (nobody sees it). Want someone else to pick it up? End with [[NEXT: Name]].`,
     // Soft mirror of tool-gate / owner-gate: only host-mutating work needs an explicit @name ask.
     // Reading, searching, drafting, cards, and other non-destructive / room-scoped tools stay allowed.
-    // When this turn was raised by the owner (desktop, or Shiro on Telegram), mutating tools are OK without extra @name.
+    // When this turn was raised by the owner (desktop, or ExampleUser on Telegram), mutating tools are OK without extra @name.
     ...(toolsInfo?.owner
       ? [`- This task was raised by ${userName} (the owner): you may use tools that change the computer when the task needs it; no extra confirmation is needed.`]
       : [`- Don't rewrite this computer (shell, file writes, settings, desktop control) unless ${userName} asks you by name. Reading, searching, drafting, cards, and other non-destructive room tools are fine.`]),

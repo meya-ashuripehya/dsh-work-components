@@ -64,7 +64,7 @@ async function setup(dir, script, { streamRetryMs = 0 } = {}) {
   const call = async (o) => { calls.push(o); const step = script[Math.min(i++, script.length - 1)]; return typeof step === 'function' ? step(o) : step }
   const events = []
   const logs = []
-  const cfg = { seats, userName: 'Shiro', budget: 5, maxTokens: 100, ownerId: '1', defaultMain: 'ds', tools: {} }
+  const cfg = { seats, userName: 'ExampleUser', budget: 5, maxTokens: 100, ownerId: '1', defaultMain: 'ds', tools: {} }
   const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, emit: (_, e) => events.push(e), logCall: (x) => logs.push(x), streamRetryMs })
   const room = await store.createRoom({ title: '中转站' })
   return { store, moderator, calls, events, logs, room }

@@ -36,8 +36,8 @@ test('schema: chatroomDefaultMain defaults to empty string', () => {
 
 function mockPresets() {
   return {
-    defaultId: 'lingsnow',
-    list: async () => [{ id: 'guest', name: '访客' }, { id: 'lingsnow', name: 'Deepseek大人' }],
+    defaultId: 'example_persona',
+    list: async () => [{ id: 'guest', name: '访客' }, { id: 'example_persona', name: 'Deepseek大人' }],
     readDocument: async () => ({ agentPreset: 'guest', content: '' }),
   }
 }
@@ -156,7 +156,7 @@ test('moderator: local user message relays via 主答 seat, not ingest fallback'
     },
     getRoomConfig: () => ({
       seats,
-      userName: 'Shiro',
+      userName: 'ExampleUser',
       maxTokens: 100,
       budget: 3,
       defaultMain: 'seat-2',
@@ -166,11 +166,11 @@ test('moderator: local user message relays via 主答 seat, not ingest fallback'
     saveRoomControl: async () => ({}),
   })
   try {
-    const r = await mod.post(room.id, '你好', { owner: true, source: 'local', userName: 'Shiro', run: false })
+    const r = await mod.post(room.id, '你好', { owner: true, source: 'local', userName: 'ExampleUser', run: false })
     assert.ok(r.message)
     assert.equal(relayed.length, 1)
     assert.equal(relayed[0].seatId, 'seat-2')
-    assert.equal(relayed[0].prefix, 'Shiro')
+    assert.equal(relayed[0].prefix, 'ExampleUser')
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -190,7 +190,7 @@ test('moderator: newTask uses configured 主答; no deepseek hard-fallback when 
     call: async ({ seat }) => { seen.push(seat.id); return { text: '[PASS]' } },
     getRoomConfig: () => ({
       seats,
-      userName: 'Shiro',
+      userName: 'ExampleUser',
       maxTokens: 100,
       budget: 2,
       defaultMain: 'seat-gpt',
@@ -200,7 +200,7 @@ test('moderator: newTask uses configured 主答; no deepseek hard-fallback when 
     saveRoomControl: async () => ({}),
   })
   try {
-    const r = await mod.post(room.id, '请开始', { owner: true, source: 'local', userName: 'Shiro' })
+    const r = await mod.post(room.id, '请开始', { owner: true, source: 'local', userName: 'ExampleUser' })
     await r.promise
     assert.equal(mod.status(room.id).task.main, 'seat-gpt')
     assert.equal(seen[0], 'seat-gpt')

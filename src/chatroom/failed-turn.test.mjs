@@ -34,7 +34,7 @@ async function setup(dir, script) {
   const events = []
   const relays = []
   const tg = { typing: () => () => {}, relay: async (seat, roomId, text, o) => { relays.push({ seat: seat?.id || null, text, prefix: o?.prefixName }); return [] } }
-  const cfg = { seats, userName: 'Shiro', budget: 5, maxTokens: 100, ownerId: '9000000001', defaultMain: 'ds', tools: {} }
+  const cfg = { seats, userName: 'ExampleUser', budget: 5, maxTokens: 100, ownerId: '9000000001', defaultMain: 'ds', tools: {} }
   const moderator = createModerator({ store, getRoomConfig: async () => cfg, call, toolkit, tg, emit: (_, e) => events.push(e) })
   const room = await store.createRoom({ title: '中转站' })
   await toolkit.toolsets.add(room.id, ['read_file'], { max: 10, by: 'test' })
@@ -52,7 +52,7 @@ test('failed turn: completed tool cards are kept (streamed live: same id, member
       async () => { throw new Error('DeepSeek 请求失败：HTTP 500 upstream error') },
       (o) => { retryPrompt = o.prompt; return { text: '读过了，内容在卡片里。', toolCalls: [], usage: {} } },
     ])
-    const out = await moderator.post(room.id, '读一下 a.txt', { owner: true, source: 'telegram', fromId: '9000000001', userName: 'Shiro' })
+    const out = await moderator.post(room.id, '读一下 a.txt', { owner: true, source: 'telegram', fromId: '9000000001', userName: 'ExampleUser' })
     await out.promise
     await settle()
     assert.deepEqual(log.map((x) => x[0]), ['read_file'])
@@ -78,13 +78,13 @@ test('failed turn: completed tool cards are kept (streamed live: same id, member
     assert.equal(relays.filter((r) => /read_file/.test(r.text)).length, 1)
     assert.ok(!relays.some((r) => /我先读一下/.test(r.text)))
     // 提示词：卡片以标题行出现，正文不出现；open_card 能打开
-    const p = buildPrompt({ seat: seats[0], seats, userName: 'Shiro', messages: msgs })
+    const p = buildPrompt({ seat: seats[0], seats, userName: 'ExampleUser', messages: msgs })
     const text = JSON.stringify(p.messages)
     assert.ok(text.includes('#' + card.data.resultId)); assert.ok(!text.includes('我先读一下'))
     const opened = await toolkit.run(room.id, tc('o1', 'open_card', { id: card.data.resultId }), { owner: true, seat: seats[0] })
     assert.match(opened.modelText, /read_file output a\.txt/)
     // 同一成员的重试看到这张卡片（标题行）
-    const again = await moderator.post(room.id, '@DeepSeek 再说一下', { owner: true, source: 'local', userName: 'Shiro' }) // @ 点名让其主答重试（失败后席位本身仍可用）
+    const again = await moderator.post(room.id, '@DeepSeek 再说一下', { owner: true, source: 'local', userName: 'ExampleUser' }) // @ 点名让其主答重试（失败后席位本身仍可用）
     await again.promise
     assert.ok(JSON.stringify(retryPrompt.messages).includes('#' + card.data.resultId))
   } finally { await rm(dir, { recursive: true, force: true }) }

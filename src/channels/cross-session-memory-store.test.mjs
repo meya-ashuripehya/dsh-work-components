@@ -34,17 +34,17 @@ async function withHome(fn) {
 
 test('appendTaggedMessage writes scene/speaker/time JSONL lines', async () => {
   await withHome(async (home) => {
-    const a = await appendTaggedMessage('lingsnow', {
+    const a = await appendTaggedMessage('example_persona', {
       scene: { sessionId: 'ch-a', channel: 'telegram', peerId: '1', conversationType: 'dm' },
-      speaker: 'Shiro',
+      speaker: 'ExampleUser',
       role: 'user',
       text: 'hello from tg',
       time: 1000,
       home,
     })
-    const b = await appendTaggedMessage('lingsnow', {
+    const b = await appendTaggedMessage('example_persona', {
       scene: { sessionId: 'ch-b', channel: 'qq', peerId: '2', conversationType: 'dm' },
-      speaker: 'lingsnow',
+      speaker: 'example_persona',
       role: 'assistant',
       text: 'hi from qq',
       time: 2000,
@@ -52,10 +52,10 @@ test('appendTaggedMessage writes scene/speaker/time JSONL lines', async () => {
     })
     assert.equal(a.type, 'message')
     assert.equal(b.scene.channel, 'qq')
-    const entries = readPresetMemory('lingsnow', { home })
+    const entries = readPresetMemory('example_persona', { home })
     assert.equal(entries.length, 2)
-    assert.match(entries[0].speaker, /Shiro/)
-    const raw = await readFile(presetMemoryPath('lingsnow', home), 'utf8')
+    assert.match(entries[0].speaker, /ExampleUser/)
+    const raw = await readFile(presetMemoryPath('example_persona', home), 'utf8')
     assert.equal(parseMemoryJsonl(raw).length, 2)
   })
 })
@@ -63,7 +63,7 @@ test('appendTaggedMessage writes scene/speaker/time JSONL lines', async () => {
 test('buildInjectBlock excludes current session and caps tokens', async () => {
   await withHome(async (home) => {
     for (let i = 0; i < 5; i++) {
-      await appendTaggedMessage('lingsnow', {
+      await appendTaggedMessage('example_persona', {
         scene: { sessionId: 'ch-other', channel: 'telegram', peerId: 'x', conversationType: 'dm' },
         speaker: 'u',
         role: 'user',
@@ -72,7 +72,7 @@ test('buildInjectBlock excludes current session and caps tokens', async () => {
         home,
       })
     }
-    await appendTaggedMessage('lingsnow', {
+    await appendTaggedMessage('example_persona', {
       scene: { sessionId: 'ch-current', channel: 'qq', peerId: 'y', conversationType: 'dm' },
       speaker: 'u',
       role: 'user',
@@ -81,7 +81,7 @@ test('buildInjectBlock excludes current session and caps tokens', async () => {
       home,
     })
     const { text, tokens, tailCount } = buildInjectBlock({
-      preset: 'lingsnow',
+      preset: 'example_persona',
       excludeSessionId: 'ch-current',
       maxTokens: STORE_CAPS.injectMaxTokens,
       home,
@@ -96,22 +96,22 @@ test('buildInjectBlock excludes current session and caps tokens', async () => {
 
 test('replaceCompaction keeps one compaction and drops prior', async () => {
   await withHome(async (home) => {
-    await appendTaggedMessage('lingsnow', {
+    await appendTaggedMessage('example_persona', {
       scene: { sessionId: 'ch-a', channel: 'telegram', peerId: '1', conversationType: 'dm' },
       speaker: 'u', role: 'user', text: 'm1', time: 100, home,
     })
-    await replaceCompaction('lingsnow', { text: 'first summary', coversUntil: 100, time: 150 }, { home })
-    await appendTaggedMessage('lingsnow', {
+    await replaceCompaction('example_persona', { text: 'first summary', coversUntil: 100, time: 150 }, { home })
+    await appendTaggedMessage('example_persona', {
       scene: { sessionId: 'ch-b', channel: 'qq', peerId: '2', conversationType: 'dm' },
       speaker: 'u', role: 'user', text: 'm2', time: 200, home,
     })
-    await replaceCompaction('lingsnow', { text: 'second summary', coversUntil: 200, time: 250 }, { home })
-    const entries = readPresetMemory('lingsnow', { home })
+    await replaceCompaction('example_persona', { text: 'second summary', coversUntil: 200, time: 250 }, { home })
+    const entries = readPresetMemory('example_persona', { home })
     const comps = entries.filter((e) => e.type === 'compaction')
     assert.equal(comps.length, 1)
     assert.equal(latestCompaction(entries).text, 'second summary')
     const { text } = buildInjectBlock({
-      preset: 'lingsnow',
+      preset: 'example_persona',
       excludeSessionId: 'ch-b',
       home,
     })
@@ -126,14 +126,14 @@ test('gates: master + seat preset flags', () => {
   const cfg = {
     crossSessionMemoryEnabled: true,
     chatroomSeats: [
-      { id: 's1', preset: 'lingsnow', crossSessionMemoryEnabled: true },
+      { id: 's1', preset: 'example_persona', crossSessionMemoryEnabled: true },
       { id: 's2', preset: 'chatgpt', crossSessionMemoryEnabled: false },
     ],
   }
   const presets = memoryPresetsOf(cfg)
-  assert.ok(presets.includes('lingsnow'))
+  assert.ok(presets.includes('example_persona'))
   assert.ok(!presets.includes('chatgpt'))
-  assert.equal(isPresetMemoryEnabled(cfg, 'lingsnow'), true)
+  assert.equal(isPresetMemoryEnabled(cfg, 'example_persona'), true)
   assert.equal(isPresetMemoryEnabled(cfg, 'chatgpt'), false)
 })
 
@@ -143,7 +143,7 @@ test('writeChatroomMemoryMessage + injectForChatroomSeat exclude room', async ()
       getConfig: () => ({
         crossSessionMemoryEnabled: true,
         chatroomSeats: [
-          { id: 'seat-a', name: '雪', preset: 'lingsnow', crossSessionMemoryEnabled: true },
+          { id: 'seat-a', name: '雪', preset: 'example_persona', crossSessionMemoryEnabled: true },
         ],
       }),
       home,
@@ -154,22 +154,22 @@ test('writeChatroomMemoryMessage + injectForChatroomSeat exclude room', async ()
       await writeChatroomMemoryMessage({
         roomId: 'room-other',
         roomName: 'Other',
-        msg: { kind: 'user', speaker: { id: 'user', name: 'Shiro' }, text: 'from other room', time: '2026-01-01T00:00:00.000Z' },
-        seats: [{ id: 'seat-a', name: '雪', preset: 'lingsnow', crossSessionMemoryEnabled: true }],
+        msg: { kind: 'user', speaker: { id: 'user', name: 'ExampleUser' }, text: 'from other room', time: '2026-01-01T00:00:00.000Z' },
+        seats: [{ id: 'seat-a', name: '雪', preset: 'example_persona', crossSessionMemoryEnabled: true }],
       })
       await writeChatroomMemoryMessage({
         roomId: 'room-here',
         roomName: 'Here',
         msg: { kind: 'seat', speaker: { id: 'seat-a', name: '雪' }, text: 'local seat reply', time: '2026-01-01T00:01:00.000Z' },
-        seats: [{ id: 'seat-a', name: '雪', preset: 'lingsnow', crossSessionMemoryEnabled: true }],
+        seats: [{ id: 'seat-a', name: '雪', preset: 'example_persona', crossSessionMemoryEnabled: true }],
       })
       const inject = injectForChatroomSeat({
-        seat: { id: 'seat-a', preset: 'lingsnow', crossSessionMemoryEnabled: true },
+        seat: { id: 'seat-a', preset: 'example_persona', crossSessionMemoryEnabled: true },
         roomId: 'room-here',
       })
       assert.ok(inject.includes('from other room'))
       assert.ok(!inject.includes('local seat reply'))
-      const channelInject = injectForChannel({ preset: 'lingsnow', sessionId: 'none' })
+      const channelInject = injectForChannel({ preset: 'example_persona', sessionId: 'none' })
       assert.ok(channelInject.includes('from other room') || channelInject.includes('local seat'))
     } finally {
       setMemoryWriteRuntime(null)

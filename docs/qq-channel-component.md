@@ -117,7 +117,7 @@
 
 1. Telegram 已验证路径是「vendor 适配器 + 本插件卡片启停」，QQ 上游适配器 **同版本 0.5.1 已发布**（`Tencent official SDK, native C2C streaming + buffered group`）。
 2. Ash 上不必再跑 NapCat 进程；只要开放平台应用 + 凭据。
-3. 与「个人助手」场景兼容：C2C 面向机器人创建者；Shiro 用官方 bot 私聊 DSH，模式接近现在的 Telegram bot。
+3. 与「个人助手」场景兼容：C2C 面向机器人创建者；ExampleUser 用官方 bot 私聊 DSH，模式接近现在的 Telegram bot。
 4. OneBot 留作 **v2 可选引擎**（卡片上 `qqEngine: official | onebot`），不挡第一刀。
 
 风险标注：插件文案写清「需在 [q.qq.com](https://q.qq.com/qqbot/openclaw/) 创建机器人；群消息默认需 @；身份为 OpenID」。

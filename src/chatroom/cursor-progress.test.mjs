@@ -24,7 +24,7 @@ async function setup({ runCursor, now }) {
   const events = []
   const relays = []
   const tg = { typing: () => () => {}, relay: async (seat, _r, text) => { relays.push(text); return [] } }
-  const cfg = { seats: SEATS, userName: 'Shiro', budget: 3, maxTokens: 100, ownerId: '1', defaultMain: 'ds', tools: {}, cursorRepo: dir }
+  const cfg = { seats: SEATS, userName: 'ExampleUser', budget: 3, maxTokens: 100, ownerId: '1', defaultMain: 'ds', tools: {}, cursorRepo: dir }
   const moderator = createModerator({ store, getRoomConfig: async () => cfg, call: async (o) => { calls.push(o); return { text: '[PASS]', usage: {} } }, toolkit, tg, runCursor, emit: (_, e) => events.push(e), ...(now ? { now } : {}) })
   const room = await store.createRoom({ title: 'cursor' })
   const repo = join(dir, 'ws')
@@ -33,7 +33,7 @@ async function setup({ runCursor, now }) {
   return { dir, store, moderator, calls, events, relays, room, done: () => rm(dir, { recursive: true, force: true }) }
 }
 const cardOf = async (f) => (await f.store.readMessages(f.room.id)).find((m) => m.kind === 'tool' && m.data?.cursorTask)
-const promptOf = async (f) => buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'Shiro', messages: await f.store.readMessages(f.room.id) }).messages.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n')
+const promptOf = async (f) => buildPrompt({ seat: SEATS[1], seats: SEATS, userName: 'ExampleUser', messages: await f.store.readMessages(f.room.id) }).messages.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n')
 
 test('cursor steps: tracker keeps the last 200, counts per tool, short latest step; compact AI line', () => {
   let t = Date.parse('2026-10-16T01:00:00Z')

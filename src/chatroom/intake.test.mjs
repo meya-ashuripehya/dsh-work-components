@@ -12,12 +12,12 @@ import { createRawHub, tokenHash } from '../telegram/raw-hub.mjs'
 import { claimPollingToken, channelOwnsToken, releaseAll, resetPollingOwners } from '../telegram/polling-owners.mjs'
 
 const seats = [
-  { id: 'deepseek', name: 'DeepSeek', enabled: true, telegram: { ingest: true, username: 'kujira_deepseek_bot' } },
+  { id: 'deepseek', name: 'DeepSeek', enabled: true, telegram: { ingest: true, username: 'example_bot' } },
   { id: 'claude', name: 'Claude', enabled: true, telegram: { ingest: false, username: 'claude_bot' } },
   { id: 'gpt', name: 'GPT', enabled: true, telegram: { ingest: false, username: 'gpt_bot' } },
 ]
 const clients = {
-  deepseek: { botId: 111, username: 'kujira_deepseek_bot' },
+  deepseek: { botId: 111, username: 'example_bot' },
   claude: { botId: 222, username: 'claude_bot' },
   gpt: { botId: 333, username: 'gpt_bot' },
 }

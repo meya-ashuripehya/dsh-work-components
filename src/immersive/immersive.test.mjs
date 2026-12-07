@@ -127,7 +127,7 @@ describe('immersive feature', () => {
     config = { immersiveEnabled: true }
     pins = new Map()
     env.sessionPreset.set('s-persona', 'qq-bare')
-    env.sessionPreset.set('s-desktop', 'lingsnow')
+    env.sessionPreset.set('s-desktop', 'example_persona')
     feature = createImmersiveFeature(env.ctx, () => config, {
       dir,
       markAgentLoopRequest: null,

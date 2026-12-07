@@ -14,6 +14,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { digestFile } from './stage-broker-asset.mjs'
 import { packageContractProblems } from './package-contract.mjs'
+import { packagePrivacyProblems } from './package-privacy.mjs'
 
 const root = resolve(import.meta.dirname, '..')
 export const MARKET_TGZ_LIMIT = 52_428_800
@@ -151,6 +152,7 @@ async function assertPackagedManifest(tarball, brokerAsset, problems) {
       return
     }
     const pkgDir = join(dest, 'package')
+    problems.push(...packagePrivacyProblems(pkgDir))
     const bundle = readFileSync(join(pkgDir, 'lib', 'index.mjs'), 'utf8')
     if (bundle.includes(BUNDLE_RELATIVE_MANIFEST)) {
       problems.push('lib/index.mjs still resolves broker-manifest.json beside the bundle')
