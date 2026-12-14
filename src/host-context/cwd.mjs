@@ -178,6 +178,16 @@ export function stripCwdMessages(options) {
   return changed ? next : null
 }
 
+/** Filter newly produced notices before AgentLoop appends user/message events. */
+export async function onPresetPreStep(payload, next) {
+  const decision = await next()
+  if (decision?.kind !== 'enter' || payload?.signal?.aborted) return decision
+  const session = assemblySession(payload)
+  remember(session)
+  const messages = stripCwdMessages({ sessionId: session?.id, messages: decision.messages })
+  return messages ? { ...decision, messages } : decision
+}
+
 /** system-prompt/assemble：包在宿主工作目录监听器外面，next() 回来后再删。 */
 export function onCwdAssemble(assembly, context, next) {
   const run = () => (typeof next === 'function' ? next() : assembly)

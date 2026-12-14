@@ -2,6 +2,8 @@
 
 ## 0.5.5 (candidate, not published)
 
+- Filter preset-controlled runtime and model-selection notices before session admission on DSH 0.3. Attach after native per-agent middleware setup, cover existing agents, and retain historical request filtering.
+- Restore an experimental Off action by default in the DeepSeek model menu through the official slot and shared model directory. Offer it only when supported and hidden by the host; change effort only on an explicit click.
 - Add a per-version DSH compatibility table, separating published metadata from host verification.
 - Add exact DSH 0.3.0-rc.1 compatibility alongside 0.2.2-rc.5 for the default JSONL backend.
 - Refuse physical session rewrites when the host reports SQLite or a different JSONL artifact.

@@ -15,6 +15,35 @@ import {
 
 const position = { type: 'array', items: [{ type: 'number' }, { type: 'number', description: 'y' }], additionalItems: false }
 
+test('preset admission hooks cover open and newly created agents and are disposed exactly once', () => {
+  const rootHooks = new Map(), agents = []
+  const makeAgent = () => {
+    const hooks = new Set()
+    return { hooks, ctx: { on: (name, fn, options) => {
+      assert.equal(name, 'agent/pre-step')
+      assert.equal(options.prepend, true)
+      hooks.add(fn)
+      return () => assert.equal(hooks.delete(fn), true)
+    } } }
+  }
+  const first = makeAgent(), second = makeAgent()
+  agents.push(first)
+  const guard = createGoogleSchemaGuard({
+    get: (name) => name === 'agents' ? { list: () => agents } : null,
+    on: (name, fn) => { rootHooks.set(name, fn); return () => rootHooks.delete(name) },
+  })
+  guard.sync()
+  guard.sync()
+  assert.equal(first.hooks.size, 1)
+  rootHooks.get('agent/created')({ agent: second })
+  assert.equal(second.hooks.size, 1)
+  rootHooks.get('agent/disposed')({ agent: second })
+  assert.equal(second.hooks.size, 0)
+  guard.dispose()
+  assert.equal(first.hooks.size, 0)
+  assert.equal(rootHooks.size, 0)
+})
+
 test('guard filters cwd restored at admission and historical snapshots before sending', () => {
   resetCwdOptOutSessions()
   const cwd = { name: 'working-directory:current', text: 'Current working directory: test' }

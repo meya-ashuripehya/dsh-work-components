@@ -10,7 +10,7 @@
  * 净化逻辑只复用 chatroom/schema-sanitize.mjs。
  */
 import { sanitizeToolHistory, sanitizeToolSchemas } from '../chatroom/schema-sanitize.mjs'
-import { configureCwdPolicy, onCwdAssemble, stripCwdMessages, wrapSystemPromptForCwd, unwrapSystemPromptForCwd, sessionUsesNoTools } from '../host-context/cwd.mjs'
+import { configureCwdPolicy, onCwdAssemble, onPresetPreStep, stripCwdMessages, wrapSystemPromptForCwd, unwrapSystemPromptForCwd, sessionUsesNoTools } from '../host-context/cwd.mjs'
 import { withoutToolDeclarations } from '../host-context/tool-free.mjs'
 import { stripControlMessages } from '../session-controls/request.mjs'
 import { installMultipartImageUploadGuard } from '../host-context/multipart.mjs'
@@ -180,6 +180,10 @@ export function createGoogleSchemaGuard(ctx, getConfig = () => ({})) {
   let releaseUploadGuard = null
   let offStream = null
   let offAssemble = null
+  let offPreStep = null
+  let offAgentCreated = null
+  let offAgentDisposed = null
+  const agentHooks = new Map()
   let injectFork = null
   let promptFork = null
   let announced = false
@@ -197,9 +201,29 @@ export function createGoogleSchemaGuard(ctx, getConfig = () => ({})) {
     log?.info?.('dsh-workbench: 工具参数里的元组 items 会在发出前折叠')
   }
 
+  function attachAgent(agent) {
+    if (!agent || agentHooks.has(agent) || typeof agent.ctx?.on !== 'function') return
+    // Agent setup installs model-selection's prepend listener. Install afterwards,
+    // so our post-next filter surrounds its newly generated notice as well.
+    const off = agent.ctx.on('agent/pre-step', onPresetPreStep, { prepend: true })
+    if (typeof off === 'function') agentHooks.set(agent, off)
+  }
+
+  function releaseAgent(agent) {
+    agentHooks.get(agent)?.()
+    agentHooks.delete(agent)
+  }
+
   function sync() {
     if (disposed) return
     configureCwdPolicy(getConfig())
+    if (typeof ctx?.on === 'function' && !offPreStep) {
+      offPreStep = ctx.on('agent/pre-step', onPresetPreStep, { prepend: true }) || true
+      offAgentCreated = ctx.on('agent/created', ({ agent }) => attachAgent(agent))
+      offAgentDisposed = ctx.on('agent/disposed', ({ agent }) => releaseAgent(agent))
+    }
+    const agents = service(ctx, 'agents')
+    for (const agent of agents?.list?.() || []) attachAgent(agent)
     if (!releaseUploadGuard) releaseUploadGuard = installMultipartImageUploadGuard()
     const systemPrompt = service(ctx, 'systemPrompt')
     if (wrapSystemPromptForCwd(systemPrompt)) promptServices.add(systemPrompt)
@@ -255,6 +279,11 @@ export function createGoogleSchemaGuard(ctx, getConfig = () => ({})) {
       releaseUploadGuard = null
       if (typeof offStream === 'function') { try { offStream() } catch { /* ignore */ } }
       if (typeof offAssemble === 'function') { try { offAssemble() } catch { /* ignore */ } }
+      for (const off of [offPreStep, offAgentCreated, offAgentDisposed]) {
+        if (typeof off === 'function') { try { off() } catch { /* ignore */ } }
+      }
+      for (const agent of agentHooks.keys()) releaseAgent(agent)
+      offPreStep = offAgentCreated = offAgentDisposed = null
       offStream = null
       offAssemble = null
       for (const llm of wrapped) unwrapLlmForGoogleSchemas(llm)

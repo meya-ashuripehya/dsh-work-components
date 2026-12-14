@@ -328,7 +328,7 @@ try {
 
 // Gemini / Vertex：宿主 llm.stream / prepareCall 上折叠元组 items（node:test）。
 try {
-  execFileSync(process.execPath, ['--test', join(root, 'src', 'chatroom', 'schema-sanitize.test.mjs'), join(root, 'src', 'google-schema', 'wrap.test.mjs')], { stdio: 'pipe' })
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'chatroom', 'schema-sanitize.test.mjs'), join(root, 'src', 'google-schema', 'wrap.test.mjs'), join(root, 'src', 'host-context', 'cwd.test.mjs'), join(root, 'src', 'host-context', 'tool-free.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('google schema sanitize tests failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 12).join('\n'))
 }
@@ -376,7 +376,7 @@ try {
 
 // 采样：最终 Messages body、留空、原值冲突、会话隔离、持久化、非法值，以及客户端校验与模型旁 slot。
 try {
-  execFileSync(process.execPath, ['--test', join(root, 'src', 'session-controls', 'sampling.test.mjs')], { stdio: 'pipe' })
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'session-controls', 'sampling.test.mjs'), join(root, 'src', 'session-controls', 'reasoning-off.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('src/session-controls/sampling.test.mjs failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 30).join('\n'))
 }

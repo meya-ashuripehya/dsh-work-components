@@ -42,13 +42,38 @@
   ],
   "reproduce": "node scripts/verify-dsh-0.3.mjs --host-dir <isolated-host> --home <new-test-home> --report <report.json>",
   "codeSha256": {
-    "lib/index.mjs": "397142e4347b3d26b19db2e747b2adcb2583294602767e392c3f28b69cc1258d",
-    "lib/client.js": "bf830bb469d655c6da4b6adae27c05eb7f0fbb2b266287181578801e15814405",
-    "src/host-context/cwd.mjs": "401304bd77f85238b43f077c5677dd752539bd0f131219c0071c062a91f31a90",
-    "src/session-controls/rewrite.mjs": "c8b8e2d2623db1375e9ff9efee80efd78a07a333ec49cfdf5eeb1f64ce71a740"
+    "lib/index.mjs": "bd92067968ade4db06b67c2f628fa089cf5a4646f4c936abdf9a2569bb009a83",
+    "lib/client.js": "092025f259bac112a4c2866d3e1316866b9f42ffa1b3045b2a0c54025168f19b",
+    "src/host-context/cwd.mjs": "07e426ffa203b0e09d974130474303352daf689ece6b0f81722f7fefd55eccfa",
+    "src/session-controls/rewrite.mjs": "c8b8e2d2623db1375e9ff9efee80efd78a07a333ec49cfdf5eeb1f64ce71a740",
+    "src/google-schema/wrap.mjs": "9ad6d1a45bb9d4bdae4d0a8e5798c2e49deb9678cfbb5ed55e21d64b69a9440a"
   },
   "fullCheck": {
     "status": "blocked",
     "reason": "src/cards/seats.test.mjs needs a GitHub RLCard clone; network requests fail with ECONNRESET or connection timeout. Other check groups completed without reported failures."
+  },
+  "reasoningOff": {
+    "defaultVisible": true,
+    "changesSelectionOnLoad": false,
+    "clientRegressionTests": 5,
+    "wireVerification": {
+      "runtime": "0.3.0-rc.1",
+      "network": "mocked",
+      "offThinkingDisabled": "pass",
+      "lowThinkingEnabled": "pass"
+    },
+    "interactiveMenu": "not-run"
+  },
+  "contextAdmission": {
+    "runtime": "0.3.0-rc.1",
+    "network": "none",
+    "nativeModelSelectionMiddleware": "pass",
+    "scopedPrependOrdering": "pass",
+    "turns": 50,
+    "beforeAdmissionFilter": "pass",
+    "literalUserText": "pass",
+    "presetSwitch": "pass",
+    "unloadRestoresNativeBehavior": "pass",
+    "regressionTests": 52
   }
 }
