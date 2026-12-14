@@ -145,7 +145,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 ## 安装
 
-当前仓库版本为 **0.5.4**，本次生成安装包 `dsh-work-components-0.5.4.tgz`，尚未发布到 npm；注册表安装以实际发布版本为准。改动见下文「更新日志」及 [CHANGELOG.md](./CHANGELOG.md)。
+当前版本为 **0.5.4**，可通过 npm 包 `dsh-work-components@0.5.4` 安装。改动见下文「更新日志」及 [CHANGELOG.md](./CHANGELOG.md)。
 
 在 DSH Desktop 里让智能体用内置的 `plugin_manager` 安装 bundle（不要自己在 profile 目录里跑 npm / pnpm，`install_bundle` 会完成包安装和 bundle 选择）：
 
@@ -484,7 +484,7 @@ QQ 入站图片会保存为图片附件，并按文件内容与文件名识别�
 
 按版本从新到旧整理。最新改动见 [CHANGELOG.md](./CHANGELOG.md)；0.5.0 的中文全文保留在 [docs/release/CHANGELOG-0.5.0.md](./docs/release/CHANGELOG-0.5.0.md)。
 
-### 0.5.4（已打包，尚未发布 npm）
+### 0.5.4（正式版，2026-12-13）
 
 - 新增「通用 → 预设上下文」：多选 Agent 预设，独立配置工作目录、模型切换提示过滤及无工具模式。列表留空不启用对应过滤规则，个人预设选择只保存在本机。
 - 修复最终组装阶段重新注入工作目录、历史模型切换提示进入请求，以及切换预设后旧规则残留；保留用户正文与未被过滤的上下文。

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.4 (packed, not published)
+## 0.5.4
 
 - Add Agent-preset multiselect controls for working-directory and model-selection notices, plus tool-free requests. Empty lists leave filtering disabled; selected presets stay in local settings.
 - Strip required working-directory context after final assembly, filter historical model notices by source metadata, and clear old policy state when a session changes presets. User-authored content and unrelated context are preserved.
