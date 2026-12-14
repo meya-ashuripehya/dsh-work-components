@@ -1,0 +1,54 @@
+{
+  "version": "0.5.5",
+  "published": false,
+  "date": "2026-12-13",
+  "certified": false,
+  "runtime": "0.3.0-rc.1",
+  "node": "24.22.3",
+  "scope": "isolated-web-api-and-default-jsonl",
+  "checks": {
+    "officialCliInstall": "pass",
+    "composedProfile": "pass",
+    "webHostBoot": "pass",
+    "settingsApi": 200,
+    "componentsApi": 200,
+    "settingsSave": "pass",
+    "settingsReadAfterSave": "pass",
+    "noteToolEnableDisable": "pass",
+    "presetSelectionSave": "pass",
+    "runtime": "0.3.0-rc.1",
+    "node": "v24.22.3",
+    "turns": 50,
+    "presetSelection": "pass",
+    "jsonlWriteAndRead": "pass",
+    "physicalRecall": "pass",
+    "officialReopenAfterRecall": "pass",
+    "appendAfterRecall": "pass",
+    "presetAndRewriteRegressionTests": 25,
+    "build": "pass",
+    "smoke": "pass",
+    "tarballContract": "pass",
+    "isolatedProductionInstall": "pass"
+  },
+  "notRun": [
+    "interactive browser lifecycle on DSH 0.3.0-rc.1",
+    "model-backed end-to-end conversation",
+    "QQ and Telegram network delivery",
+    "Desktop UI Automation"
+  ],
+  "unsupported": [
+    "SQLite physical session recall",
+    "other unlisted DSH versions"
+  ],
+  "reproduce": "node scripts/verify-dsh-0.3.mjs --host-dir <isolated-host> --home <new-test-home> --report <report.json>",
+  "codeSha256": {
+    "lib/index.mjs": "397142e4347b3d26b19db2e747b2adcb2583294602767e392c3f28b69cc1258d",
+    "lib/client.js": "bf830bb469d655c6da4b6adae27c05eb7f0fbb2b266287181578801e15814405",
+    "src/host-context/cwd.mjs": "401304bd77f85238b43f077c5677dd752539bd0f131219c0071c062a91f31a90",
+    "src/session-controls/rewrite.mjs": "c8b8e2d2623db1375e9ff9efee80efd78a07a333ec49cfdf5eeb1f64ce71a740"
+  },
+  "fullCheck": {
+    "status": "blocked",
+    "reason": "src/cards/seats.test.mjs needs a GitHub RLCard clone; network requests fail with ECONNRESET or connection timeout. Other check groups completed without reported failures."
+  }
+}

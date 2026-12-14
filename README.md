@@ -1,6 +1,6 @@
 # dsh-work-components（工作组件）
 
-English: a DeepSeek Harness plugin that mounts MCP servers for work software. Web client platform is `dsh.client.platform=web`. Install from npm with `dsh plugin add dsh-work-components` using the Web host CLI, or the Desktop host's own `dsh` CLI when that profile is verified. Desktop control is not inside the npm tarball; enable it from the settings page, which downloads a checksum-pinned Windows broker. Git installs still run `prepare` and need a local build. This package does not claim every DSH 0.2.x release; `engines.dsh` and the optional peer are exactly `0.2.2-rc.5`.
+English: a DeepSeek Harness plugin that mounts MCP servers for work software. Web client platform is `dsh.client.platform=web`. Install from npm with `dsh plugin add dsh-work-components` using the Web host CLI, or the Desktop host's own `dsh` CLI when that profile is verified. Desktop control is not inside the npm tarball; enable it from the settings page, which downloads a checksum-pinned Windows broker. Git installs still run `prepare` and need a local build. Published versions and the next candidate have separate DSH compatibility declarations; see the version compatibility table below.
 
 兼容 DeepSeek Harness（DSH）的插件，用来统一挂载和管理「控制其他工作软件」的 MCP 服务器（Office / 创作工具 / Windows 桌面 / Notion / Cloudflare / GitHub / ComfyUI 等）。每个工作组件以 `@deepseek-ai/dsh-mcp-client` 子插件的形式挂载：不写进 profile，随本插件卸载，设置改动后只重挂受影响的组件。
 
@@ -156,7 +156,23 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 卸载：`plugin_manager` 的 `remove_bundle`。数据目录（设置、已下载的工具、GameBot 数据）不随包删除，需要时手动删掉。
 
-要求：DSH Desktop（运行时 Node `^22.19 || >=24`，与 package.json 的 engines 一致；会话控制要用 zstd）。Office / Photoshop / Windows / 桌面控制等组件只在 Windows 上可用。安装插件本身不需要 .NET，npm 包也不附带桌面经纪人 exe。启用桌面控制前，要在设置页下载并校验经纪人，或在源码树里自行 `npm run build:desktop`。兼容声明目前只写 `engines.dsh` 与可选 peer `@deepseek-ai/dsh@0.2.2-rc.5`，不是全部 0.2.x；`optional` 不会让官方门控跳过不匹配的版本。声明仍是 `0.2.1-rc.5` 时，0.2.2-rc.5 会跳过整个 bundle，设置页不会出现「工作组件」。装好后可用设置页打开「启用」并调用 `mm_send_image` 等工具做一次冒烟。仓库 CI 在 Ubuntu 上跑 `check` + `smoke` 并用无哈希模板 tarball 做体积检查；Windows 任务编译经纪人、把同一次 exe 的哈希注入清单后校验 tarball，并把宿主 / UIA 记为未运行。
+要求：DSH Desktop（运行时 Node `^22.19 || >=24`，与 package.json 的 engines 一致；会话控制要用 zstd）。Office / Photoshop / Windows / 桌面控制等组件只在 Windows 上可用。安装插件本身不需要 .NET，npm 包也不附带桌面经纪人 exe。启用桌面控制前，要在设置页下载并校验经纪人，或在源码树里自行 `npm run build:desktop`。各插件版本的 DSH 声明及验证范围见下表；`optional` 不会让官方门控跳过不匹配的版本。声明仍是 `0.2.1-rc.5` 时，0.2.2-rc.5 会跳过整个 bundle，设置页不会出现「工作组件」。装好后可用设置页打开「启用」并调用 `mm_send_image` 等工具做一次冒烟。仓库 CI 在 Ubuntu 上跑 `check` + `smoke` 并用无哈希模板 tarball 做体积检查；Windows 任务编译经纪人、把同一次 exe 的哈希注入清单后校验 tarball，并把宿主 / UIA 记为未运行。
+
+### DSH 版本兼容表
+
+兼容范围来自各版本实际安装包中的 `engines.dsh` 与可选 peer 声明；表中“验证”只覆盖列出的项目，不代表全部功能通过实测。更新插件不会改变旧版本安装包的声明。
+
+| 插件版本 | DSH 兼容声明 | 发布状态与验证范围 |
+| --- | --- | --- |
+| `0.5.5` | `0.2.2-rc.5`、`0.3.0-rc.1`（仅这两个精确版本） | 开发候选，尚未发布；新增 0.3.0-rc.1 隔离 Web 加载、设置保存、50 轮 JSONL 会话撤回后重开和继续追加验证。完整模型对话、Desktop 界面与 UIA 未验证 |
+| `0.5.4` | `0.2.2-rc.5` | npm 已发布；构建、回归测试与独立生产安装通过；未单独重跑该版本的交互式宿主生命周期 |
+| `0.5.3` | `0.2.2-rc.5` | npm 已发布；构建、冒烟、隐私默认值与独立生产安装通过；未单独重跑该版本的交互式宿主生命周期 |
+| `0.5.0`、`0.5.1` | `0.2.2-rc.5` | 历史标签中的声明；目前 npm 注册表不再提供这些版本，GitHub Release 为草稿 |
+| `0.5.2` | `0.2.2-rc.5` | 历史候选；曾完成隔离 Web 安装、启动、设置保存、停用、移除和重装验证；当前无 npm 版本 |
+
+2026-12-13 核对：官方 npm `latest` 为 `0.2.2-rc.5`，`next` 为 `0.3.0-rc.1`。DSH 0.3.0-rc.1 自身要求 Node `^24.22.3 || >=26.13.1`，插件的较低 Node 下限不能替代宿主要求。其他 RC、alpha 与稳定版不自动包含在兼容范围内。
+
+0.3.0-rc.1 的适配范围为默认 JSONL 存储。可选 SQLite 后端的物理撤回尚不支持，插件会在修改记录前拒绝操作；不会把旧 JSONL 副本当作当前数据库修改。更多证据与限制见 [兼容性说明](./docs/compatibility.md)。
 
 ## 数据目录
 
@@ -483,6 +499,12 @@ QQ 入站图片会保存为图片附件，并按文件内容与文件名识别�
 ## 更新日志
 
 按版本从新到旧整理。最新改动见 [CHANGELOG.md](./CHANGELOG.md)；0.5.0 的中文全文保留在 [docs/release/CHANGELOG-0.5.0.md](./docs/release/CHANGELOG-0.5.0.md)。
+
+### 0.5.5（开发候选，尚未发布）
+
+- 按版本列出 DSH 兼容声明、发布状态与验证范围。
+- 新增 DSH 0.3.0-rc.1 默认 JSONL 环境兼容，保留精确的 0.2.2-rc.5 声明。
+- 物理撤回及自动回撤前核对宿主存储位置；SQLite 或定位不一致时拒绝修改记录。
 
 ### 0.5.4（正式版，2026-12-13）
 

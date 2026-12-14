@@ -23,6 +23,28 @@ const cleared = {
   source: { kind: 'runtime-context', form: 'snapshot', sections: [] },
 }
 
+test('DSH session-only assembly filters cwd and tools and remembers model notice policy', async () => {
+  configureCwdPolicy({ toolFreePresets: 'compatibility-test' })
+  const live = { ...session('direct-session'), header: { agentPreset: 'compatibility-test' } }
+  const direct = { session: live, scope: live }
+  const prompt = {
+    async assemble(context) {
+      assert.equal(context, direct)
+      return { contexts: [cwd], tools: [{ name: 'find_tools' }] }
+    },
+    refreshContext(assembly) { return { ...assembly, contexts: [cwd] } },
+  }
+  wrapSystemPromptForCwd(prompt)
+  const assembled = await prompt.assemble(direct)
+  assert.deepEqual(assembled.contexts, [])
+  assert.deepEqual(assembled.tools, [])
+  const refreshed = prompt.refreshContext(assembled, direct)
+  assert.deepEqual(refreshed.contexts, [])
+  assert.deepEqual(stripCwdMessages({ sessionId: live.id, messages: [reminder,
+    { role: 'user', source: { kind: 'model-selection' }, content: [] }] }), [])
+  unwrapSystemPromptForCwd(prompt)
+})
+
 function session(id, events = []) {
   const bySeq = new Map(events.map((event) => [event.seq, event]))
   return {

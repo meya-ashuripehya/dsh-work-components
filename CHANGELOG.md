@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.5 (candidate, not published)
+
+- Add a per-version DSH compatibility table, separating published metadata from host verification.
+- Add exact DSH 0.3.0-rc.1 compatibility alongside 0.2.2-rc.5 for the default JSONL backend.
+- Refuse physical session rewrites when the host reports SQLite or a different JSONL artifact.
+- Verify the new host in isolation and test a 50-turn JSONL recall/reopen/append sequence with official runtime packages.
+
 ## 0.5.4
 
 - Add Agent-preset multiselect controls for working-directory and model-selection notices, plus tool-free requests. Empty lists leave filtering disabled; selected presets stay in local settings.

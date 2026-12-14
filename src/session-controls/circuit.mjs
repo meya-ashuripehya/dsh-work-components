@@ -5,6 +5,7 @@
  * retract, once the agent has stopped appending.
  */
 import { rewindTailTurn } from './ops.mjs'
+import { assertFileRewriteSupported } from './rewrite.mjs'
 
 export function createCircuitBreaker(ctx, getConfig) {
   /** @type {Map<string, { toolKey: string, toolStreak: number, steps: number, reasoningChars: number, seenToolIds?: Set<string>, tripped?: object }>} */
@@ -79,6 +80,7 @@ export function createCircuitBreaker(ctx, getConfig) {
         if (live && typeof sessions.flush === 'function') await sessions.flush(live)
       } catch {}
       try {
+        await assertFileRewriteSupported(ctx, sessionId)
         const result = rewindTailTurn(sessionId, turnSeq == null ? {} : { expectStartSeq: turnSeq })
         pushNotice({
           sessionId,

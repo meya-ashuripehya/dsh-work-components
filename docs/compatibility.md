@@ -4,7 +4,7 @@
 
 ## 已对照的门控
 
-规则来自本机 `@deepseek-ai/dsh-app-boot@0.2.2-rc.5` 的 `evaluatePluginCompatibility`，移植在 `src/plugin-compatibility.mjs`。单测在 `src/plugin-compatibility.test.mjs`。0.2.2-rc.5 的函数体与上一版 0.2.1-rc.5 相同：有 `engines.dsh` 时只看它。
+规则来自官方 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility`，已对照 0.2.2-rc.5 和 0.3.0-rc.1，移植在 `src/plugin-compatibility.mjs`。单测在 `src/plugin-compatibility.test.mjs`。两个版本的门控规则一致：有 `engines.dsh` 时只看它。
 
 - 自身有 `engines.dsh` 时只看这一条，忽略 peer。
 - 否则只检查名为 `@deepseek-ai/dsh` 或以 `@deepseek-ai/dsh-` 开头的 peer。
@@ -14,15 +14,16 @@
 - 不读取 `peerDependenciesMeta.optional`。写成 optional 也不会放过不匹配的运行时。
 - 测试不使用 allow-version 豁免。
 
-本包声明 `engines.dsh` 与可选 peer 都是 `0.2.2-rc.5`。这是精确版本，不包含 `0.2.1-rc.5`、`0.2.0-rc.2`、稳定版 `0.2.0` 或其他 `0.2.x`。下表是门控结果，不是实机安装结果。
+0.5.5 开发候选的 `engines.dsh` 与可选 peer 均为 `0.2.2-rc.5 || 0.3.0-rc.1`，仅包含这两个精确版本。已发布的 0.5.3、0.5.4 仍仅支持 0.2.2-rc.5；完整版本表见 [README](../README.md#dsh-版本兼容表)。门控匹配与宿主实测分别记录。
 
 | 运行时 | 门控 | 实机 |
 | --- | --- | --- |
+| `0.3.0-rc.1` | 仅 0.5.5 候选的声明匹配 | 独立官方 Web CLI 安装、启动、设置与组件 API、笔记启停与设置保存通过；官方 Session / JSONL 后端的 50 轮撤回、重开、继续写入通过 |
 | `0.2.2-rc.5` | `engines.dsh` 匹配 | 2026-11-25 重启本机 Desktop 后，设置页左侧有「工作组件」，页内能看到组件列表 |
 | `0.2.1-rc.5` | 不匹配，不再宣称 | 上一轮对照过门控，没有完成隔离安装 |
 | `0.2.0-rc.2` | 不匹配，未验证 | 未运行 |
 | `0.2.0` | 不匹配，不宣称兼容 | 未运行 |
-| 其他 `0.2.x` | 不宣称 | 未运行 |
+| 其他 DSH 版本（含 `0.3.0-alpha.1`、`0.3.0-rc.2`、`0.3.0`） | 不匹配，不宣称 | 未运行 |
 | 本机 Desktop | `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app.asar` 是 `@deepseek-ai/dsh-desktop` `0.2.2-rc.5` | 见验证记录 |
 
 捆绑进 `devDependencies` 的宿主包没有抄进 `peerDependencies`。
@@ -32,11 +33,21 @@
 | 层 | 位置 | 值 |
 | --- | --- | --- |
 | 包级客户端 | `package.json` `dsh.client.inject` | `@deepseek-ai/dsh-client-ui-renderer`（`super(ctx, "slots")`）、`@deepseek-ai/dsh-client-ui-conversation`。`0.2.2-rc.5` 里没有 `@deepseek-ai/dsh-client-runtime`，也没有独立的 `@deepseek-ai/dsh-client-ui-slots` 包 |
-| 浏览器客户端 | `lib/client.js` | 服务名 `slots`、`sessions`、`uiConversation`。`sessions` 由宿主包 `@deepseek-ai/dsh-session` 提供，不是客户端包名 |
+| 浏览器客户端 | `lib/client.js` | 服务名 `slots`、`sessions`、`uiConversation`；`sessions` 是宿主服务名，不是客户端包名。0.3.0-rc.1 的宿主 Session Store 实现在 `@deepseek-ai/dsh-session-store` |
 | 服务 | `src/index.mjs` | `tools`、`agents`、`sessions`、`sessionController`、`schedule` |
 
 `exports["./client"]` 指向 `lib/client.js`，给浏览器加载。不要用 Node 的 import 结果判断这个入口。
 
 ## 生命周期证据
+
+2026-12-13：0.5.5 候选已在 Node 24.22.3、官方 DSH 0.3.0-rc.1、独立 DSH_HOME 下完成 tarball 安装、配置合成、Web 启动、设置与组件 API 200，以及笔记启停、预设配置保存后读回。直接使用官方 Session 和 JSONL 后端验证了 50 轮记录、物理撤回最后一轮、官方后端重开以及继续追加，序号保持连续。另有预设上下文与无工具模式回归测试。机器记录见 [compatibility-0.5.5.json](./release/compatibility-0.5.5.json)。浏览器交互、完整模型对话、QQ/Telegram 外部收发和 Desktop UIA 未在此新宿主上实测。
+
+0.3.0-rc.1 自身要求 Node `^24.22.3 || >=26.13.1`。默认存储仍为 JSONL；SQLite 是可选后端，插件暂不支持其物理撤回。撤回与自动回撤前会核对 `sessionPersistence.stat()` 的后端类型和文件位置，非 JSONL 或文件不一致则拒绝修改；不能通过改写迁移前的旧 JSONL 实现数据库撤回。其他依赖磁盘 JSONL 的实验性功能亦未声明支持 SQLite。
+
+重现会话验证（`--host-dir` 指向隔离安装了官方 0.3.0-rc.1 及其 peer 的目录；用符合宿主要求的 Node 执行，`--home` 必须是新目录）：
+
+```sh
+node scripts/verify-dsh-0.3.mjs --host-dir <isolated-host> --home <new-test-home> --report <report.json>
+```
 
 2026-12-04：0.5.2 候选已使用官方 Web CLI 0.2.2-rc.5、Node 24.21.0 和独立 DSH_HOME 验证 tarball 安装、配置合成、Web 激活、浏览器插件 Running、设置保存与重载、停用后 API 撤销，以及移除后重装和 API 恢复。证据见 [verification.json](./release/verification.json)。图片/文件卡片、模型驱动完整对话和桌面经纪人 UI Automation 尚未实测；不宣称全面认证。

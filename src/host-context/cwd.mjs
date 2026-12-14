@@ -61,11 +61,16 @@ export function currentSessionPreset(session) {
 
 function presetOf(context) {
   try {
-    const id = currentSessionPreset(context?.agent?.session)
+    const id = currentSessionPreset(assemblySession(context))
     return typeof id === 'string' ? id : ''
   } catch {
     return ''
   }
+}
+
+// DSH 0.3 passes the Session directly; keep the older Agent carrier supported.
+function assemblySession(context) {
+  return context?.session ?? context?.agent?.session
 }
 
 function sessionAlreadyHasRuntimeContext(session) {
@@ -110,9 +115,9 @@ export function stripCwdContext(assembly) {
  * @returns {boolean} 是否改了 assembly
  */
 export function noteCwdOptOut(assembly, context) {
-  remember(context?.agent?.session)
+  remember(assemblySession(context))
   if (!CWD_OPT_OUT_PRESETS.has(presetOf(context))) return false
-  const session = context?.agent?.session
+  const session = assemblySession(context)
   remember(session)
   if (sessionAlreadyHasRuntimeContext(session)) return false
   return stripCwdContext(assembly)
@@ -193,9 +198,9 @@ export function wrapSystemPromptForCwd(systemPrompt) {
   const originalAssemble = systemPrompt.assemble
   async function assemble(context, ...args) {
     const result = await originalAssemble.call(this, context, ...args)
-    remember(context?.agent?.session)
+    remember(assemblySession(context))
     if (!CWD_OPT_OUT_PRESETS.has(presetOf(context))) return result
-    remember(context?.agent?.session)
+    remember(assemblySession(context))
     // AgentLoop derives request/header and tool-registry messages from this list.
     // Strip here before those events are committed, including on later turns.
     const out = { ...result }
@@ -205,9 +210,9 @@ export function wrapSystemPromptForCwd(systemPrompt) {
   }
   function refreshContext(assembly, context) {
     const result = original.call(this, assembly, context)
-    remember(context?.agent?.session)
+    remember(assemblySession(context))
     if (!CWD_OPT_OUT_PRESETS.has(presetOf(context))) return result
-    remember(context?.agent?.session)
+    remember(assemblySession(context))
     // refreshContext 返回新的 assembly；保留已接受的提示及其他上下文。
     const out = { ...result }
     stripCwdContext(out)

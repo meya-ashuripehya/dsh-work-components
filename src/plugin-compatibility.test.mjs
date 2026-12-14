@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { evaluatePluginCompatibility } from './plugin-compatibility.mjs'
 
 const RUNTIME = '0.2.2-rc.5'
+const SUPPORTED = ['0.2.2-rc.5', '0.3.0-rc.1']
 const manifest = {
   name: 'dsh-work-components',
   version: '0.4.4',
@@ -64,13 +65,16 @@ test('earlier 0.2 releases, including 0.2.1-rc.5, are not claimed by the 0.2.2-r
   }
 })
 
-test('package.json pins the tested runtime and client inject layers stay distinct', () => {
+test('package.json pins the tested runtimes and client inject layers stay distinct', () => {
   const root = join(import.meta.dirname, '..')
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
-  assert.equal(pkg.engines.dsh, RUNTIME)
-  assert.equal(pkg.peerDependencies['@deepseek-ai/dsh'], RUNTIME)
+  assert.equal(pkg.engines.dsh, SUPPORTED.join(' || '))
+  assert.equal(pkg.peerDependencies['@deepseek-ai/dsh'], pkg.engines.dsh)
   assert.equal(pkg.peerDependenciesMeta['@deepseek-ai/dsh'].optional, true)
-  assert.equal(evaluatePluginCompatibility(pkg, {}, RUNTIME), undefined)
+  for (const runtime of SUPPORTED) assert.equal(evaluatePluginCompatibility(pkg, {}, runtime), undefined)
+  for (const runtime of ['0.2.3-alpha.4', '0.3.0-alpha.1', '0.3.0-rc.2', '0.3.0', '0.3.1']) {
+    assert.ok(evaluatePluginCompatibility(pkg, {}, runtime), runtime)
+  }
   assert.ok(evaluatePluginCompatibility(pkg, {}, '0.2.0-rc.2'))
   assert.deepEqual(pkg.dsh.client.inject, [
     '@deepseek-ai/dsh-client-ui-renderer',
