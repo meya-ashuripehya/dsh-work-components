@@ -6,6 +6,8 @@ import {
   DENY_MESSAGE, createOwnerGate, installOwnerGate, setActiveGate, clearActiveGate, resolveAuthorizedIds, isOpenTool,
 } from './owner-gate.mjs'
 import { installGroupRoute, setGroupPreset, setGroupPresets } from './group-route.mjs'
+import { createSessionFindTools } from '../../google-tool-cap/find-tools.mjs'
+import { createPinStore } from '../../google-tool-cap/pins.mjs'
 
 const OWNER = '9000000001'
 const STRANGER = '7000000001'
@@ -58,6 +60,28 @@ test('group: owner sender may use mutating tools', async () => {
   assert.equal(gate.check(exec('bash')), undefined)
   assert.equal(gate.check(exec('mcp__desktop__click')), undefined)
   clearActiveGate(gate)
+})
+
+test('non-owner can discover web tools without granting execution of mutating tools', async () => {
+  const gate = createOwnerGate({ authorized: [OWNER] })
+  gate.noteTurn(GROUP_SESSION, STRANGER)
+  const pins = createPinStore()
+  const finder = createSessionFindTools({
+    pins,
+    getTools: () => ({ schemas: () => ['web_search', 'web_fetch', 'pwsh'].map((name) => ({
+      name, description: name, parameters: { type: 'object' },
+    })) }),
+    getFinder: () => ({}),
+  })
+  for (const name of ['web_search', 'web_fetch', 'pwsh']) {
+    const lookup = exec('find_tools')
+    assert.equal(gate.check(lookup), undefined, 'discovery is open')
+    const result = await finder.execute({ query: name }, lookup)
+    assert.deepEqual(result.tools, [name])
+    assert.ok(pins.list(GROUP_SESSION).includes(name))
+    assert.equal(gate.check(exec(name)), name === 'pwsh' ? DENY_MESSAGE : undefined,
+      'pinning a declaration does not grant execution permission')
+  }
 })
 
 test('spoof: message text / metadata prefix naming the owner does not grant tools', async () => {

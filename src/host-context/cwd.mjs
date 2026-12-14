@@ -1,7 +1,7 @@
 /**
  * 关掉可选运行时上下文的预设，仍会被宿主写回 required 的 working-directory:current。
  * 工作目录服务在 system-prompt/assemble 的 next() 之后强制插回这段，所以人设开关去不掉。
- * 这里只处理已经声明 includeRuntimeContext: false 的预设；qq-bare / qq-tools-only 保持原样。
+ * 仅处理本机设置中明确选定的预设；未选中的预设保持原样。
  * 宿主 refreshContext 会重新补齐 required 项，因此刷新后的结果也需要过滤。
  */
 export const CWD_CONTEXT_NAME = 'working-directory:current'
@@ -9,18 +9,23 @@ const CLEARED_SNIPPET = 'Current runtime context: none.'
 
 export const CWD_OPT_OUT_PRESETS = new Set()
 const toolFreePresets = new Set()
+const modelNoticeOptOutPresets = new Set()
 
 /** Preset exceptions belong to local settings; published defaults are empty. */
 export function configureCwdPolicy(config = {}) {
   const names = (value) => String(value || '').split(/[\s,，;；]+/).filter(Boolean)
   const cwd = names(config.cwdOptOutPresets)
   const tools = names(config.toolFreePresets)
+  const models = [...new Set([...names(config.modelNoticeOptOutPresets), ...tools])]
   const next = [...new Set([...cwd, ...tools])]
   const unchanged = next.length === CWD_OPT_OUT_PRESETS.size && next.every((id) => CWD_OPT_OUT_PRESETS.has(id))
     && tools.length === toolFreePresets.size && tools.every((id) => toolFreePresets.has(id))
+    && models.length === modelNoticeOptOutPresets.size && models.every((id) => modelNoticeOptOutPresets.has(id))
   if (unchanged) return
   CWD_OPT_OUT_PRESETS.clear()
   toolFreePresets.clear()
+  modelNoticeOptOutPresets.clear()
+  models.forEach((id) => modelNoticeOptOutPresets.add(id))
   next.forEach((id) => CWD_OPT_OUT_PRESETS.add(id))
   tools.forEach((id) => toolFreePresets.add(id))
   resetCwdOptOutSessions()
@@ -28,6 +33,7 @@ export function configureCwdPolicy(config = {}) {
 
 const optedOutSessions = new Set()
 const toolFreeSessions = new Set()
+const modelNoticeOptOutSessions = new Set()
 
 export function sessionUsesNoTools(sessionId) {
   return toolFreeSessions.has(String(sessionId ?? ''))
@@ -36,6 +42,7 @@ export function sessionUsesNoTools(sessionId) {
 export function resetCwdOptOutSessions() {
   optedOutSessions.clear()
   toolFreeSessions.clear()
+  modelNoticeOptOutSessions.clear()
 }
 
 export function sessionOptsOutOfCwd(sessionId) {
@@ -78,7 +85,10 @@ function remember(session) {
   const ids = [session?.id, session?.agent?.id]
   for (const id of ids) {
     if (id != null && id !== '') {
-      optedOutSessions.add(String(id))
+      if (CWD_OPT_OUT_PRESETS.has(currentSessionPreset(session))) optedOutSessions.add(String(id))
+      else optedOutSessions.delete(String(id))
+      if (modelNoticeOptOutPresets.has(currentSessionPreset(session))) modelNoticeOptOutSessions.add(String(id))
+      else modelNoticeOptOutSessions.delete(String(id))
       if (toolFreePresets.has(currentSessionPreset(session))) toolFreeSessions.add(String(id))
       else toolFreeSessions.delete(String(id))
     }
@@ -100,6 +110,7 @@ export function stripCwdContext(assembly) {
  * @returns {boolean} 是否改了 assembly
  */
 export function noteCwdOptOut(assembly, context) {
+  remember(context?.agent?.session)
   if (!CWD_OPT_OUT_PRESETS.has(presetOf(context))) return false
   const session = context?.agent?.session
   remember(session)
@@ -131,12 +142,32 @@ function shouldDropRuntimeMessage(message) {
  * 没有可删的消息时返回 null。不修改输入。
  */
 export function stripCwdMessages(options) {
-  if (!options || !sessionOptsOutOfCwd(options.sessionId)) return null
+  if (!options) return null
+  const stripCwd = sessionOptsOutOfCwd(options.sessionId)
+  const stripModels = modelNoticeOptOutSessions.has(String(options.sessionId ?? ''))
+  if (!stripCwd && !stripModels) return null
   if (!Array.isArray(options.messages) || options.messages.length === 0) return null
   let changed = false
   const next = []
   for (const message of options.messages) {
-    if (shouldDropRuntimeMessage(message)) { changed = true; continue }
+    if (stripModels && message?.role === 'user' && message?.source?.kind === 'model-selection') {
+      changed = true
+      continue
+    }
+    if (stripCwd && shouldDropRuntimeMessage(message)) { changed = true; continue }
+    const sections = message?.source?.kind === 'runtime-context' && message.source.sections
+    if (stripCwd && Array.isArray(sections) && sections.some((section) => section?.name === CWD_CONTEXT_NAME)) {
+      const removed = sections.filter((section) => section?.name === CWD_CONTEXT_NAME)
+      const content = message.content?.map((block) => {
+        if (typeof block?.text !== 'string') return block
+        let text = block.text
+        for (const section of removed) if (section.text) text = text.split(section.text).join('')
+        return { ...block, text }
+      })
+      next.push({ ...message, content, source: { ...message.source, sections: sections.filter((section) => section?.name !== CWD_CONTEXT_NAME) } })
+      changed = true
+      continue
+    }
     next.push(message)
   }
   return changed ? next : null
@@ -162,14 +193,19 @@ export function wrapSystemPromptForCwd(systemPrompt) {
   const originalAssemble = systemPrompt.assemble
   async function assemble(context, ...args) {
     const result = await originalAssemble.call(this, context, ...args)
-    if (!toolFreePresets.has(presetOf(context))) return result
+    remember(context?.agent?.session)
+    if (!CWD_OPT_OUT_PRESETS.has(presetOf(context))) return result
     remember(context?.agent?.session)
     // AgentLoop derives request/header and tool-registry messages from this list.
     // Strip here before those events are committed, including on later turns.
-    return { ...result, tools: [] }
+    const out = { ...result }
+    stripCwdContext(out)
+    if (toolFreePresets.has(presetOf(context))) out.tools = []
+    return out
   }
   function refreshContext(assembly, context) {
     const result = original.call(this, assembly, context)
+    remember(context?.agent?.session)
     if (!CWD_OPT_OUT_PRESETS.has(presetOf(context))) return result
     remember(context?.agent?.session)
     // refreshContext 返回新的 assembly；保留已接受的提示及其他上下文。
