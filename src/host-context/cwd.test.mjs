@@ -111,3 +111,54 @@ test('request admission cannot restore required cwd for first50, including exist
 })
 
 beforeEach(() => configureCwdPolicy({ cwdOptOutPresets: 'example_persona example_persona-chat guest claude chatgpt gemini grok', toolFreePresets: 'first50-find-tools' }))
+
+test('final assembly strips required cwd even without a refresh and filters historical model notices', async () => {
+  const actual = { ...session('regression'), header: { agentPreset: 'lingsnow' }, snapshotEvents: () => [
+    { type: 'agent-preset/selected', data: { agentPreset: 'first50-find-tools' } },
+  ] }
+  const prompt = { refreshContext: (value) => value, assemble: async () => ({ contexts: [cwd], tools: [{ name: 'find_tools' }] }) }
+  wrapSystemPromptForCwd(prompt)
+  const out = await prompt.assemble({ agent: { session: actual } })
+  assert.deepEqual(out.contexts, [])
+  assert.deepEqual(out.tools, [])
+  const text = '[model changed: a to b]'
+  const user = { role: 'user', content: [{ type: 'text', text }] }
+  const notice = { ...user, source: { kind: 'model-selection', form: 'notice' } }
+  assert.deepEqual(stripCwdMessages({ sessionId: actual.id, messages: [reminder, notice, user] }), [user])
+  assert.equal(stripCwdMessages({ sessionId: 'unrelated', messages: [notice] }), null)
+  unwrapSystemPromptForCwd(prompt)
+})
+
+test('mixed runtime snapshots lose only cwd, preserving other context and the input', () => {
+  noteCwdOptOut({ contexts: [] }, { agent: { session: session('mixed') } })
+  const mixed = { ...reminder, source: { ...reminder.source, sections: [cwd, { name: 'clock', text: 'Time: noon' }] },
+    content: [{ type: 'text', text: cwd.text + '\nTime: noon' }] }
+  const result = stripCwdMessages({ sessionId: 'mixed', messages: [mixed] })
+  assert.equal(result[0].content[0].text, '\nTime: noon')
+  assert.deepEqual(result[0].source.sections.map((s) => s.name), ['clock'])
+  assert.ok(mixed.content[0].text.includes('Current working directory'))
+})
+
+test('preset rules independently control cwd and model notices and follow preset changes', async () => {
+  configureCwdPolicy({ cwdOptOutPresets: 'cwd-only', modelNoticeOptOutPresets: 'model-only' })
+  const state = { id: 'switching', header: { agentPreset: 'model-only' } }
+  const notice = { role: 'user', source: { kind: 'model-selection' }, content: [{ type: 'text', text: 'model changed' }] }
+  const prompt = { refreshContext: (value) => value, assemble: async () => ({ contexts: [cwd], tools: [{ name: 'keep' }] }) }
+  wrapSystemPromptForCwd(prompt)
+  const run = async () => {
+    const out = await prompt.assemble({ agent: { session: state } })
+    return { out, messages: stripCwdMessages({ sessionId: state.id, messages: [reminder, notice] }) }
+  }
+  let result = await run()
+  assert.deepEqual(result.out.contexts, [cwd])
+  assert.deepEqual(result.messages, [reminder])
+  state.header.agentPreset = 'cwd-only'
+  result = await run()
+  assert.deepEqual(result.out.contexts, [])
+  assert.deepEqual(result.messages, [notice])
+  state.header.agentPreset = 'normal'
+  result = await run()
+  assert.equal(result.messages, null)
+  assert.deepEqual(result.out.tools, [{ name: 'keep' }])
+  unwrapSystemPromptForCwd(prompt)
+})

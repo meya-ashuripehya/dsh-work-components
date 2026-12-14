@@ -22,6 +22,8 @@ export const DENY_MESSAGE = '该请求来自非授权用户，无法使用会更
  * GPT Image 2 生图的 image_generate / image_edit 有意不列入：前者消耗 API 额度并写入数据目录，后者会读取本机任意图片并上传到第三方。
  */
 export const OPEN_TOOLS = new Set([
+  // 只查目录并钉选声明，不执行查到的工具；实际执行仍逐个经过本闸门。
+  'find_tools',
   'web_search',
   'web_fetch',
   'search_history',
