@@ -143,7 +143,7 @@ export function createCardsTools(options = {}) {
     name: 'card_play',
     description: 'Play one action for YOUR OWN seat. Only allowed when it is your turn; another seat is rejected. Never play for the user or for another member. action must be one of legal. UNO: a card code such as r-5, or for wilds the chosen color + card (e.g. g-wild, b-wild_draw_4), or draw. Nothing is ever played for you: after draw, if the drawn card is playable you keep the turn (drawnCard) and must choose to play exactly that card or "pass" to keep it and end your turn. Doudizhu: a combination such as 34567 or 33, or pass. Leduc / limit hold\'em: call, raise, fold, check. Blackjack (solo or versus channel only): hit or stand. Illegal actions are rejected and the table is unchanged. Outside a chatroom, bot seats move automatically after you. A chatroom table does not.',
     parameters: {
-      action: { type: 'string', required: true, description: 'One of legal from card_look, for your own seat.' },
+      action: { type: 'string', required: true, description: 'One of legal from card_look, for your own seat. UNO: b-2 is an ordinary blue NUMBER 2, with NO draw penalty; blue +2 is b-draw_2. Likewise r-2/g-2/y-2 are number cards. Use topCardName and recent[].actionName to describe what actually happened; only draw_2 and wild_draw_4 impose draw penalties.' },
     },
     output: OUTPUT,
     isConcurrencySafe: () => false,

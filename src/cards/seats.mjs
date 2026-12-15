@@ -10,6 +10,7 @@
  */
 import { CardError } from './errors.mjs'
 import { cardCode } from './rules.mjs'
+import { unoCardName } from './games/uno.mjs'
 
 export const MODES = ['versus', 'solo']
 export const USER_SEAT = 0
@@ -253,10 +254,11 @@ function privateTable(session, seat) {
   const s = session.state
   const game = session.game
   if (game === 'uno') {
-    if (seat == null) return { topCard: unoCode(s.target), direction: s.direction === -1 ? 'counterclockwise' : 'clockwise', deckCount: s.deck.length, ...teamInfo(session, null) }
+    if (seat == null) return { topCard: unoCode(s.target), topCardName: unoCardName(unoCode(s.target)), direction: s.direction === -1 ? 'counterclockwise' : 'clockwise', deckCount: s.deck.length, ...teamInfo(session, null) }
     return {
       yourHand: s.hands[seat].map(unoCode),
       topCard: unoCode(s.target),
+      topCardName: unoCardName(unoCode(s.target)),
       direction: s.direction === -1 ? 'counterclockwise' : 'clockwise',
       deckCount: s.deck.length,
       ...teamInfo(session, seat),
@@ -327,7 +329,8 @@ export function agentView(session, engine, pub, extra = {}, caller) {
     view.revealed = Boolean(pub.revealed)
     if (pub.revealed) view.dealerScore = pub.dealerScore
   } else Object.assign(view, privateTable(session, seat))
-  if (session.recent?.length) view.recent = session.recent.map((m) => ({ seat: m.seat, name: seatLabel(session, m.seat), action: m.action }))
+  if (session.recent?.length) view.recent = session.recent.map((m) => ({ seat: m.seat, name: seatLabel(session, m.seat), action: m.action,
+    ...(session.game === 'uno' && unoCardName(m.action) ? { actionName: unoCardName(m.action) } : {}) }))
   Object.assign(view, rest)
   view.instruction = agentInstruction(session, view)
   return view

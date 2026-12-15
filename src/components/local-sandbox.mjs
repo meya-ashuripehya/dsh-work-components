@@ -14,6 +14,7 @@ import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { pluginRoot } from '../tools.mjs'
+import { toolCatalog } from '../tool-catalog.mjs'
 
 /** Import/discovery budget per local module. */
 export const LOCAL_DISCOVER_TIMEOUT_MS = 12_000
@@ -55,6 +56,10 @@ function reviveApp(app) {
 
 function collectToolNames(tools, serverName) {
   const prefix = `mcp__${serverName}__`
+  if (typeof tools?.getAll === 'function') {
+    try { return toolCatalog(tools).map(t => t.name).filter(n => typeof n === 'string' && n.startsWith(prefix)) }
+    catch { return [] }
+  }
   try {
     const view = tools?.view?.()
     if (view?.visible instanceof Map) {

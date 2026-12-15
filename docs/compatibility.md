@@ -49,8 +49,11 @@
 ```sh
 node scripts/verify-dsh-0.3.mjs --host-dir <isolated-host> --home <new-test-home> --report <report.json>
 node scripts/verify-dsh-context.mjs --host-dir <isolated-host> --report <context-report.json>
+node scripts/verify-dsh-tools.mjs --host-dir <isolated-host> --report <tools-report.json>
 ```
 
 上下文验证使用官方 `installModelSelection`、`agentEvents` 和 `createScope`，先加载插件再创建 Agent，重复 50 轮原生模型切换提示生成与写入前过滤，覆盖预设切换、字面用户正文和卸载恢复。只在发送前过滤无法阻止历史界面显示注入，因此插件同时监听每个 Agent 的 `agent/pre-step`，且在 `agent/created` 后安装于宿主中间件外层。
+
+工具目录验证使用官方 `ToolsService` 和 `NativeToolRegistry`，覆盖启用 5 个牌类工具、自然语言查询与精确查询 `card_open`、会话限制以及停用后卸载。DSH 0.3 移除了旧的 `schemas()` / `view()`；目录读取改为优先 `getAll(scope)`，不在空结果或读取失败时回退到不受限的全局目录，工具归属沿宿主提供的 `origin` 定义链核对。
 
 2026-12-04：0.5.2 候选已使用官方 Web CLI 0.2.2-rc.5、Node 24.21.0 和独立 DSH_HOME 验证 tarball 安装、配置合成、Web 激活、浏览器插件 Running、设置保存与重载、停用后 API 撤销，以及移除后重装和 API 恢复。证据见 [verification.json](./release/verification.json)。图片/文件卡片、模型驱动完整对话和桌面经纪人 UI Automation 尚未实测；不宣称全面认证。

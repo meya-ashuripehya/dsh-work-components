@@ -47,3 +47,28 @@ test('ownership tracks plugin descendants, excludes sibling MCP, and cleans up a
   assert.equal(host.tools.get('mcp__external__search').name, 'mcp__external__search')
   await other.dispose()
 })
+
+test('DSH getAll ownership follows host origin identity and respects scoped restrictions and shadows', async () => {
+  class ModernRegistry extends Registry {
+    view() { throw Error('legacy view removed') }
+    getAll(scope) {
+      const definitions = [...this.items.values()].map(origin => ({ ...origin, origin }))
+      return definitions.filter(t => !scope?.denied?.has(t.name))
+        .map(t => scope?.override?.name === t.name ? scope.override : t)
+    }
+  }
+  const host = new Context()
+  new ModernRegistry(host)
+  host.tools.register({ name: 'external' })
+  let tracker
+  const plugin = host.plugin({ name: 'modern-owned', apply(ctx) {
+    tracker = trackPluginTools(ctx)
+    ctx.tools.register({ name: 'card_open' })
+  } })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual([...tracker.names()], ['card_open'])
+  assert.equal(tracker.names({ denied: new Set(['card_open']) }).size, 0)
+  assert.equal(tracker.names({ override: { name: 'card_open' } }).size, 0)
+  await plugin.dispose()
+  assert.equal(tracker.names().size, 0)
+})

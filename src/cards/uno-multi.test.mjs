@@ -5,7 +5,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { contextKey } from './context.mjs'
-import { DEFAULT_PLAYERS, clampPlayers, uno } from './games/uno.mjs'
+import { DEFAULT_PLAYERS, clampPlayers, uno, unoCardName } from './games/uno.mjs'
+import { agentView } from './seats.mjs'
 import { renderTable } from './render.mjs'
 import { closeSession, lookSession, openSession, playSession, resetGame, resetSession, saveFileFor, savesDir } from './session.mjs'
 import { captionFor } from './telegram.mjs'
@@ -45,6 +46,36 @@ test('UNO 人数：默认 4，限制在 2 到 10', () => {
   assert.deepEqual(uno.defaultOptions({ unoPlayers: 10 }), { players: 10, drawChoice: true })
   assert.equal(uno.validOptions(undefined), true)
   assert.equal(uno.validOptions({ players: 11 }), false)
+})
+
+test('UNO number 2 and Draw Two have distinct effects and unambiguous AI-facing names', () => {
+  for (const color of ['r', 'g', 'b', 'y']) {
+    const initial = () => uno.fromSpec({ rules: 'official', turn: 1, drawChoice: true,
+      hands: [[u('g', '4'), u('y', '7')], [u(color, '2'), u(color, 'draw_2'), u('r', '9')]],
+      target: u(color, '5'), deck: [u('y', '3'), u('g', '8'), u('r', '4')],
+    })
+    for (const [action, penalty, nextSeat] of [[`${color}-2`, 0, 0], [`${color}-draw_2`, 2, 1]]) {
+      const before = initial()
+      const after = uno.apply(before, action)
+      assert.equal(after.hands[0].length, before.hands[0].length + penalty)
+      assert.equal(after.deck.length, before.deck.length - penalty)
+      assert.equal(after.turn, nextSeat)
+      const session = { id: 'number-vs-penalty', game: 'uno', mode: 'versus', state: after,
+        actions: [action], recent: [{ seat: 1, action }], playerName: 'user' }
+      const view = agentView(session, uno, uno.publicView(after), { label: 'UNO' })
+      assert.equal(view.topCard, action)
+      assert.equal(view.topCardName, unoCardName(action))
+      assert.equal(view.recent[0].actionName, view.topCardName)
+      if (penalty) assert.match(view.topCardName, /Draw Two \(\+2\)/)
+      else assert.match(view.topCardName, /number 2 \(no draw penalty\)/)
+      assert.equal(view.yourHand.length, 2)
+      assert.equal(view.revealedHands, undefined)
+      assert.equal(view.rows, undefined)
+    }
+  }
+  assert.equal(unoCardName('b-2'), 'blue number 2 (no draw penalty)')
+  assert.equal(unoCardName('b-draw_2'), 'blue Draw Two (+2)')
+  assert.equal(unoCardName('draw'), '')
 })
 
 test('N 人 UNO：按种子自动对局 3、4、6、10 人都能终局，且重放一致', () => {

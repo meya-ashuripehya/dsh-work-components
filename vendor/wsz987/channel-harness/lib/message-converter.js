@@ -20,7 +20,10 @@ import { mimeHintFromFilename, normalizeMimeHint, } from '@wsz987/channel-core';
 /** Convert a channel message-received event into a model-facing user message. */
 export async function toHarnessUserMessage(event, options = {}) {
     const blocks = [];
-    const includePrefix = options.includeMetadataPrefix ?? false;
+    // Workbench: identity visibility is configurable only in private chats.
+    // Group participants must remain distinguishable even when the DM switch is off.
+    const groupIdentity = event.conversation.type === 'group' && ['telegram', 'qq'].includes(event.channel);
+    const includePrefix = groupIdentity || (options.includeMetadataPrefix ?? false);
     if (includePrefix) {
         const prefix = metadataPrefix(event);
         if (prefix)

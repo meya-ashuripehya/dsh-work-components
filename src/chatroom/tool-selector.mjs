@@ -4,6 +4,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { isLegacyGamebotTool, isMinecraftMutation } from './tool-gate.mjs'
+import { toolCatalog } from '../tool-catalog.mjs'
 
 export const FIND_TOOLS_NAME = 'find_tools'
 /** 打开卡片（工具结果）的工具；旧名 read_tool_result 仍可调用（不再提供给模型）。 */
@@ -55,15 +56,9 @@ export const isCatalogExcluded = (name) => CATALOG_EXCLUDE.has(name) || isSessio
 const firstLine = (s, n = 200) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n)
 
 /** 宿主工具注册表 → [{ name, description, parameters }]。 */
-export function listCatalog(tools) {
+export function listCatalog(tools, scope) {
   let list = []
-  try { const s = tools?.schemas?.(); if (Array.isArray(s)) list = s } catch {}
-  if (!list.length) {
-    try {
-      const v = tools?.view?.()
-      if (v?.visible instanceof Map) list = [...v.visible.values()].map((d) => ({ name: d.name, description: d.description, parameters: d.parameters }))
-    } catch {}
-  }
+  try { list = toolCatalog(tools, scope) } catch {}
   const seen = new Set()
   const out = []
   for (const s of list) {
@@ -85,6 +80,7 @@ export function selectorPrompt(query, catalog, { current = [], max = 3, hints = 
     `Pick at most ${max} tools, best first, using exact names from the catalog. Pick none ({"tools": []}) if nothing fits.`,
     'Prefer the smallest set that fully covers the request. If a tool already in the current toolset fits, pick it (it is reported back as already available); do not skip it just because it is already there.',
     'Prefer specialized tools over overlapping generalists when a scene hint applies (e.g. desktop-control for UI click/type/screenshot over a broad windows OS MCP). Do not keep picking a generalist from the current toolset when a specialist in the catalog better matches the request.',
+    'Match the full requested capability. Scene hints are context, not a requirement to select tools from that server. For example, watching or describing a video needs video content tools when available; mentioning a browser or link does not make unrelated browser debugging tools relevant.',
     ...(Array.isArray(hints) && hints.length ? ['Scene / exclusivity hints:', ...hints.map((h) => '- ' + h)] : []),
   ].join('\n')
   const lines = catalog.map((t) => `- ${t.name}: ${firstLine(t.description)}`)

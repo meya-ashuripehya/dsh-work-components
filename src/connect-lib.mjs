@@ -7,6 +7,7 @@ import { closeSync, existsSync, openSync, readFileSync, readdirSync, readlinkSyn
 import { createConnection } from 'node:net'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { toolCatalog } from './tool-catalog.mjs'
 
 export const PROBE_TTL_MS = 6000
 export const PROBE_TIMEOUT_MS = 15000
@@ -177,6 +178,10 @@ export const defaultEnv = { processes: listProcesses, tcpOpen, unityPing, httpJs
 /** 服务器在 ctx.tools 里注册了的工具名（mcp__<server>__*）；拿不到工具表时返回 null。 */
 export function mcpToolNames(tools, serverName) {
   const prefix = `mcp__${serverName}__`
+  if (typeof tools?.getAll === 'function') {
+    try { return toolCatalog(tools).map(t => t.name).filter(n => typeof n === 'string' && n.startsWith(prefix)) }
+    catch { return null }
+  }
   try {
     const view = tools?.view?.()
     if (view?.visible instanceof Map) return [...view.visible.keys()].filter((n) => n.startsWith(prefix))

@@ -2,6 +2,11 @@
 
 ## 0.5.5 (candidate, not published)
 
+- Limit the Telegram/QQ identity-prefix switches to private chats; always retain sender identity in group messages.
+- Match natural-language tool searches by capability instead of expanding a server suite on scene keywords. Keep default results bounded to three, honor semantic no-match and permissions, and retain explicit group expansion.
+- Add experimental Telegram photo albums: aggregate inbound media groups into one conversation message and send outbound photos in batches of up to ten; live Telegram validation pending.
+- Disambiguate UNO number cards from Draw Two in tool parameter help and model-facing top-card/recent-action names; preserve existing action codes, saves, and penalty rules.
+- Read the DSH 0.3 scoped getAll registry for tool discovery and follow host definition origin identities for ownership. Fix empty find_tools catalogs for enabled card tools, share the reader with chatroom discovery, and preserve scope restrictions and unregister behavior.
 - Filter preset-controlled runtime and model-selection notices before session admission on DSH 0.3. Attach after native per-agent middleware setup, cover existing agents, and retain historical request filtering.
 - Restore an experimental Off action by default in the DeepSeek model menu through the official slot and shared model directory. Offer it only when supported and hidden by the host; change effort only on an explicit click.
 - Add a per-version DSH compatibility table, separating published metadata from host verification.

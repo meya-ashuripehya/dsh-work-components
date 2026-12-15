@@ -259,7 +259,7 @@ try {
 
 // Google/Vertex tool-cap: discovery selection + prepared.stream wrap (node:test).
 try {
-  execFileSync(process.execPath, ['--test', join(root, 'src', 'google-tool-cap', 'expose.test.mjs'), join(root, 'src', 'google-tool-cap', 'wrap.test.mjs'), join(root, 'src', 'google-tool-cap', 'scenes.test.mjs'), join(root, 'src', 'google-tool-cap', 'groups.test.mjs'), join(root, 'src', 'google-tool-cap', 'find-tools.test.mjs'), join(root, 'src', 'google-tool-cap', 'selector-hints.test.mjs'), join(root, 'src', 'chatroom', 'group-suite.test.mjs')], { stdio: 'pipe' })
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'google-tool-cap', 'expose.test.mjs'), join(root, 'src', 'google-tool-cap', 'wrap.test.mjs'), join(root, 'src', 'google-tool-cap', 'scenes.test.mjs'), join(root, 'src', 'google-tool-cap', 'groups.test.mjs'), join(root, 'src', 'google-tool-cap', 'find-tools.test.mjs'), join(root, 'src', 'google-tool-cap', 'ownership.test.mjs'), join(root, 'src', 'google-tool-cap', 'discovery.test.mjs'), join(root, 'src', 'google-tool-cap', 'selector-hints.test.mjs'), join(root, 'src', 'chatroom', 'group-suite.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('src/google-tool-cap failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 12).join('\n'))
 }
@@ -270,7 +270,7 @@ try {
   problems.push('src/immersive failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^\s*not ok|Error|assert/i.test(l)).slice(0, 20).join('\n'))
 }
 // Telegram 通道：群消息映射、授权用户工具闸门、群聊预设路由（node:test）。
-for (const file of ['group-inbound.test.mjs', 'owner-gate.test.mjs', 'accounts.test.mjs', 'group-conflict.test.mjs', 'dm-pending.test.mjs']) {
+for (const file of ['albums.test.mjs', 'group-inbound.test.mjs', 'owner-gate.test.mjs', 'accounts.test.mjs', 'group-conflict.test.mjs', 'dm-pending.test.mjs']) {
   try {
     execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'telegram', file)], { stdio: 'pipe' })
   } catch (error) {

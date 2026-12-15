@@ -8,8 +8,9 @@
  */
 import { defineTool } from '../../vendor/dsh-tools/schema.js'
 import { selectTools, listCatalog, lexicalCurrentMatch } from '../chatroom/tool-selector.mjs'
-import { matchScenes, annotateCatalog, lexicalSceneMatch, suiteNamesForScenes, SUITE_CAP } from './scenes.mjs'
+import { matchScenes, annotateCatalog, lexicalSceneMatch } from './scenes.mjs'
 import { exactGroupMatch, declarationRoom, declarationLimitNote } from './groups.mjs'
+import { toolCatalog } from '../tool-catalog.mjs'
 
 export const SESSION_FIND_TOOLS_NAME = 'find_tools'
 
@@ -18,7 +19,7 @@ export const SESSION_FIND_TOOLS = {
   description:
     'Search this plugin tool catalog (including its MCP servers) for tools that match a capability. ' +
     'Use when none of your currently listed tools cover the task — especially specialized desktop UI, browser, or OS tools that are loaded on demand for every model. ' +
-    'Describe what you need in plain words. An exact service, MCP namespace, or tool-group name (case-insensitive, ignoring surrounding spaces) pins every enabled tool in that group. A scene query (browser/desktop/windows) pins that scene\'s preferServers suite. Any other query pins up to 3 tools. ' +
+    'Describe what you need in plain words. An exact service, MCP namespace, or tool-group name (case-insensitive, ignoring surrounding spaces) pins every enabled tool in that group. Any other query is matched by capability and pins up to 3 tools; mentioning a browser, desktop, or OS does not expand an entire group. ' +
     'Pins that do not fit in the provider functionDeclarations cap are not added; the reply lists only tools actually pinned. ' +
     'Prefer calling find_tools before claiming a capability is unavailable.',
   parameters: {
@@ -74,9 +75,9 @@ export function createSessionFindTools(deps) {
     const ownedNames = deps.getOwnedNames?.(exec.agent || callerSessionId(exec))
     const isOwned = ownedNames ? (name) => ownedNames.has(name) : deps.isOwned
     let raw = []
-    try { const s = toolsSvc?.schemas?.(exec.agent); if (Array.isArray(s)) raw = s } catch { raw = [] }
+    try { raw = toolCatalog(toolsSvc, exec.agent) } catch { raw = [] }
     // 会话工具也必须可查找；聊天室目录会排除发送图片等会话专用工具，不能直接复用其排除表。
-    const catalog = isOwned ? raw.filter((t) => t.name !== SESSION_FIND_TOOLS_NAME && isOwned(t.name)).map((t) => ({ ...t, description: String(t.description || '').replace(/\s+/g, ' ').trim().slice(0, 200) })) : listCatalog(toolsSvc)
+    const catalog = isOwned ? raw.filter((t) => t.name !== SESSION_FIND_TOOLS_NAME && isOwned(t.name)).map((t) => ({ ...t, description: String(t.description || '').replace(/\s+/g, ' ').trim().slice(0, 200) })) : listCatalog(toolsSvc, exec.agent)
     if (!catalog.length) return { text: 'Tool catalog is empty or unreadable.', ok: false, query }
     const sessionId = (deps.getSessionId?.(exec) ?? callerSessionId(exec)) || undefined
     const current = deps.pins.list(sessionId)
@@ -136,42 +137,39 @@ export function createSessionFindTools(deps) {
     const scenes = matchScenes(query)
     const { catalog: annotated, hints } = annotateCatalog(catalog, scenes)
 
-    // Scene hit → pin that scene's preferServers suite (still not an exact namespace match).
-    const suite = suiteNamesForScenes(catalog, scenes)
+    // Scenes are selector hints, never an instruction to pin a whole server.
     let sel = { tools: [], reason: '', error: '' }
-    if (scenes.length && suite.length) {
-      const uncapped = suiteNamesForScenes(catalog, scenes, Number.MAX_SAFE_INTEGER)
-      const capped = uncapped.length > suite.length ? ` (SUITE_CAP ${SUITE_CAP}; ${uncapped.length - suite.length} more not included)` : ''
-      sel = { tools: suite, reason: 'scene suite expand' + capped, error: '' }
-    } else {
-      const finder = deps.getFinder?.() || {}
-      const llm = deps.getLlm?.()
-      if (llm && finder.provider && finder.model) {
-        try {
-          sel = await selectTools({
-            llm,
-            provider: finder.provider,
-            model: finder.model,
-            query,
-            catalog: annotated,
-            current,
-            max: maxPerFind,
-            hints,
-            signal: exec?.signal,
-          })
-        } catch (e) {
-          if (exec?.signal?.aborted || e?.aborted) throw e
-          sel = { tools: [], reason: '', error: String(e?.message || e) }
-        }
+    let selected = false
+    const finder = deps.getFinder?.() || {}
+    const llm = deps.getLlm?.()
+    if (llm && finder.provider && finder.model) {
+      try {
+        sel = await selectTools({
+          llm,
+          provider: finder.provider,
+          model: finder.model,
+          query,
+          catalog: annotated,
+          current,
+          max: maxPerFind,
+          hints,
+          signal: exec?.signal,
+        })
+        selected = !sel.error
+      } catch (e) {
+        if (exec?.signal?.aborted || e?.aborted) throw e
+        sel = { tools: [], reason: '', error: String(e?.message || e) }
       }
+    }
 
-      if (!sel.tools?.length) {
-        const lex = lexicalSceneMatch(query, catalog, scenes, maxPerFind)
-        if (lex.length) sel = { tools: lex, reason: sel.reason || 'lexical scene fallback', error: sel.error }
-        else {
-          const curLex = lexicalCurrentMatch(query, current, maxPerFind)
-          if (curLex.length) sel = { tools: curLex, reason: 'lexical current fallback', error: sel.error }
-        }
+    // An explicit no-match from a working selector must stay empty. Lexical
+    // fallback is only for an unavailable or failed selector.
+    if (!selected) {
+      const lex = lexicalSceneMatch(query, catalog, scenes, maxPerFind)
+      if (lex.length) sel = { tools: lex, reason: sel.reason || 'lexical scene fallback', error: sel.error }
+      else {
+        const curLex = lexicalCurrentMatch(query, current, maxPerFind)
+        if (curLex.length) sel = { tools: curLex, reason: 'lexical current fallback', error: sel.error }
       }
     }
 
@@ -190,6 +188,15 @@ export function createSessionFindTools(deps) {
     return pinSelection({ tools: sel.tools, reason: sel.reason, scenes, denied: [] })
 
     function pinSelection({ tools, reason, scenes, denied }) {
+      const names = new Set(catalog.map(t => t.name))
+      tools = tools.filter(name => {
+        if (!names.has(name)) return false
+        if (!allow) return true
+        let permitted = false
+        try { permitted = allow(name) !== false } catch {}
+        if (!permitted && !denied.includes(name)) denied.push(name)
+        return permitted
+      })
       const admission = deps.pins.add(sessionId, tools, { max: limit.room, fill: true })
       const accepted = admission.accepted
       const deniedNote = denied?.length ? `\nNot included (${denied.length}): not permitted in this turn.` : ''

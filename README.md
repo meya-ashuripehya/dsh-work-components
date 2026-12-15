@@ -326,9 +326,9 @@ npm run build:desktop  # dotnet publish 到 broker/dist。不进 git，也不进
 
 ### Telegram / QQ 消息携带用户 ID
 
-在「设置 → 工作组件 → 通道 → Telegram / QQ」中，各有一个 **消息携带用户 ID** 开关，位于「启用」下方，默认开启。两通道分别控制，复用原有的 `telegramIncludeMetadataPrefix` / `qqIncludeMetadataPrefix` 设置，已有开关值保留。
+在「设置 → 工作组件 → 通道 → Telegram / QQ」中，各有一个 **私聊消息携带用户 ID** 开关，位于「启用」下方，默认开启。两通道分别控制，复用原有的 `telegramIncludeMetadataPrefix` / `qqIncludeMetadataPrefix` 设置，已有开关值保留。
 
-关闭后，新入站消息仅向模型传递正文和附件：Telegram 不再附加 `[channel=… sender=… message=…]`，QQ 不再附加 `[OpenID 昵称]`。适合不希望身份前缀打断角色扮演的会话。内部仍用真实用户 ID 做权限判断、会话分流和回复路由。此开关不移除用户主动写在正文里的 ID，也不改写历史消息；其他独立功能的提示词注入仍由各自设置控制。保存后通道按现有配置同步机制重新连接。
+关闭后，新入站的私聊消息仅向模型传递正文和附件：Telegram 私聊不再附加 `[channel=… sender=… message=…]`，QQ 私聊不再附加 `[OpenID 昵称]`。群聊始终保留身份前缀，以区分发言人，不受此开关影响。内部仍用真实用户 ID 做权限判断、会话分流和回复路由。此开关不移除用户主动写在正文里的 ID，也不改写历史消息；其他独立功能的提示词注入仍由各自设置控制。保存后通道按现有配置同步机制重新连接。
 
 ### QQ 网络与图片
 
@@ -391,6 +391,7 @@ DSH 0.3 的新提示在每步进入会话记录前过滤，发送模型请求前
 - **会话**按「通道 + 账号 + 聊天」分开。主机器人仍是账号 `main`，原有私聊和群会话不变。你和另一个机器人的私聊是另一条 DSH 会话，并用那个机器人自己的预设；改预设只影响之后新建的会话，已绑定的要在该会话里 `/new`。
 - **会话绑定与访问策略**沿用 `~/.dsh/dsh-channels`（`bindings.json`、`storage/access/policy/v1/telegram/<账号>`）。卡片填写了所有者用户 ID 时，启动时按卡片给每个正在连接的机器人写入同一份访问策略：私聊白名单为所有者 + 允许的用户；群聊按「群聊 / 群 ID / 群内需要 @ / 群内发言人」写入（默认关闭）。留空所有者则不改已保存的策略。机器人不能自己进群，须由成员添加；默认隐私模式下 Telegram 只推送 @、回复和命令。
 - **代理**：卡片填写的 HTTP 代理只用于访问 `api.telegram.org`；留空沿用宿主与环境变量。
+- **多图相册（实验性）**：Telegram 中一次发送的图片相册会短暂等待约 0.7 秒，按原顺序合成一条 DSH 消息，保留图片说明。同一轮回复的多张图片以相册发送，每组最多 10 张，超过时自动拆组；单图、混合文件和带操作按钮的消息沿用原发送方式。尚未完成真实 Telegram 收发验证。
 - **路由与格式**（迁移自 profile `cordis.patch.yml` 的 channels-harness / channels-telegram）：默认智能体预设、通道级 / 会话级预设覆盖、路由模式、入站元数据前缀、出站格式（默认 HTML）。
 - **冲突保护**：profile 的 bundles 里仍有 `dsh-telegram-temp`（或 `@wsz987/dsh-channels`）、或宿主里已有其他插件提供的 `channels` / `channelControl` 服务时不启动，卡片显示「已由独立插件 dsh-telegram-temp 接管，请先移除该插件」等说明；运行中出现 Telegram 409（同一机器人被别处轮询）时立即停止轮询。
 - **参考源码**：通道实现参考 [wsz987/dsh-channels](https://github.com/wsz987/dsh-channels)（npm：[@wsz987/channel-core](https://www.npmjs.com/package/@wsz987/channel-core) / [channel-harness](https://www.npmjs.com/package/@wsz987/channel-harness) / [channel-telegram](https://www.npmjs.com/package/@wsz987/channel-telegram) / [channel-control](https://www.npmjs.com/package/@wsz987/channel-control)，聚合包 [@wsz987/dsh-channels](https://www.npmjs.com/package/@wsz987/dsh-channels)）；行为对齐独立插件名 dsh-telegram-temp（无单独公开仓库）。完整依赖表见下文「依赖说明」。
@@ -504,6 +505,11 @@ DSH 0.3 的新提示在每步进入会话记录前过滤，发送模型请求前
 
 ### 0.5.5（开发候选，尚未发布）
 
+- Telegram / QQ 的「消息携带用户 ID」开关改为仅影响私聊；群聊始终保留身份前缀，避免无法区分发言人。
+- 修复工具查询遇到“网页、浏览器、桌面”等关键词时直接加入整组工具的问题：自然语言需求交给模型筛选，默认最多返回 3 个；精确服务组名仍可展开整组，筛选失败时才使用有限的关键词兜底。
+- Telegram 收发支持多图相册（实验性）：入站相册合成一条会话消息，出站多图按每组最多 10 张发送；真实通道收发待验证。
+- UNO 工具结果增加明确牌名，区分普通数字牌 `b-2` 与罚摸牌 `b-draw_2`，避免模型把数字 2 说成 +2；规则结算与存档编码保持兼容。
+- 修复 DSH 0.3 启用牌类等功能后 `find_tools` 返回空目录：适配新的会话级 `getAll(scope)` 工具注册表及执行宿主的定义来源，保留旧版读取方式与当前会话的工具限制。
 - 适配 DSH 0.3 的模型切换提示生成顺序：在 Agent 初始化完成后安装会话级拦截，阻止所选预设的新提示写入记录，并保留历史请求过滤；覆盖已打开会话及后续创建的会话。
 - 默认在 DeepSeek 模型菜单补上实验性的「Off（关闭思考）」：仅宿主隐藏该选项且模型声明支持时显示，点击后通过宿主接口设置当前会话，保留其他推理强度选项；加载插件不改变当前选择。
 - 按版本列出 DSH 兼容声明、发布状态与验证范围。
