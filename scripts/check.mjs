@@ -353,7 +353,7 @@ try {
 
 // 通道身份开关：真实入站转换保持正文、附件和内部路由身份。
 try {
-  execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'message-identity.test.mjs')], { stdio: 'pipe' })
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'message-identity.test.mjs'), join(root, 'src', 'channels', 'session-events.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('src/channels/message-identity.test.mjs failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 20).join('\n'))
 }

@@ -1,0 +1,35 @@
+diff --git a/lib/reply-router.js b/lib/reply-router.js
+--- a/lib/reply-router.js
++++ b/lib/reply-router.js
+@@ -3,1 +3,10 @@
+ import { buildProcessHtml, shouldShowProcess } from './segmented-reply.js';
++
++// DSH 0.3 removed Session.events; prefer the public asynchronous reader.
++async function readSessionEvents(session) {
++    const events = typeof session.readEvents === 'function' ? await session.readEvents()
++        : typeof session.snapshotEvents === 'function' ? session.snapshotEvents() : session.events;
++    if (!Array.isArray(events))
++        throw new TypeError('channel-harness: session event reader returned no event array');
++    return events;
++}
+@@ -187,1 +196,3 @@
+-                void this.finishTurn(session, event.data.turn, event.data.reason);
++                void this.finishTurn(session, event.data.turn, event.data.reason).catch((error) => {
++                    this.options.logger.error('[channel-harness] turn finalization failed', error);
++                });
+@@ -202,1 +213,2 @@
+-        const unfinished = lastUnfinishedTurn(session.events);
++        const events = await readSessionEvents(session);
++        const unfinished = lastUnfinishedTurn(events);
+@@ -205,1 +217,1 @@
+-        const rebuilt = rebuildAssistantText(session.events, turn);
++        const rebuilt = rebuildAssistantText(events, turn);
+@@ -682,1 +694,1 @@
+-                const rebuilt = rebuildAssistantText(session.events, turn);
++                const rebuilt = rebuildAssistantText(await readSessionEvents(session), turn);
+diff --git a/lib/lifecycle.js b/lib/lifecycle.js
+--- a/lib/lifecycle.js
++++ b/lib/lifecycle.js
+@@ -263,1 +263,1 @@
+-                await replyRouter.reconcileSession({ id: sessionId, events: live.snapshotEvents() });
++                await replyRouter.reconcileSession(live);

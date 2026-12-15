@@ -1,7 +1,9 @@
 # Changelog
 
-## 0.5.5 (candidate, not published)
+## 0.5.5 (2026-12-15)
 
+- Add exact DSH 0.3.0-rc.2 support after isolated official gate, Web API, JSONL recall, context, catalog and reply-reconciliation checks; keep later versions outside the declared range.
+- Read channel reply history through asynchronous Session.readEvents on DSH 0.3, including shutdown reconciliation; contain turn-finalization rejections instead of crashing the host.
 - Limit the Telegram/QQ identity-prefix switches to private chats; always retain sender identity in group messages.
 - Match natural-language tool searches by capability instead of expanding a server suite on scene keywords. Keep default results bounded to three, honor semantic no-match and permissions, and retain explicit group expansion.
 - Add experimental Telegram photo albums: aggregate inbound media groups into one conversation message and send outbound photos in batches of up to ten; live Telegram validation pending.

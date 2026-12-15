@@ -260,7 +260,7 @@ async function reconcileReplies(ctx, resolvePersistence, agentManager, replyRout
         try {
             const live = sessions?.get(SessionId(sessionId));
             if (live) {
-                await replyRouter.reconcileSession({ id: sessionId, events: live.snapshotEvents() });
+                await replyRouter.reconcileSession(live);
                 continue;
             }
             if (persistence) {

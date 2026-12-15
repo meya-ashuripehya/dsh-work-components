@@ -53,18 +53,23 @@
     "src/cards/games/uno.mjs": "39d79ce60c892e901d8cc789638e47e869368a3676a93d0fea3c02ea24cc0c48",
     "src/cards/seats.mjs": "50abc782babb51a6580c4e0a3f95e923c628a6cd23ec7cfe2704ec799183a188",
     "src/cards/tools.mjs": "6ad1055f6ad1b117787c3889bf32e06c43a0879c50cfbd6ade2ce7a7fb0f9c2b",
-    "lib/channel-telegram.mjs": "8ee789baa72b6b85a5939c7301f70c04dd200a897a494ef870e158919c5ffec0",
+    "lib/channel-telegram.mjs": "cb7096e570b6822c1afb725264c9ce8a8b7b3ba2b89545fc6f8051dbf31b15f3",
     "src/channels/telegram/albums.mjs": "47db413dfe1d9987f5bb5802852d6780def9ed7b69bb0ae84435a7c52570b2c0",
     "src/channels/telegram/runtime.mjs": "47e42ad1493e84879683fdc4e93f69b4799d82af7d64ea1767bea5c117373a61",
     "src/chatroom/tool-selector.mjs": "2353305fcff0e1927c86f791f8c6d825ac2a679a137a879dbb0cd55c059e12d7",
-    "lib/channel-qq.mjs": "b3a83e0a0a350dd19839bc049cea3c401ca3d09c9d40be6372ede4b3a8469582",
+    "lib/channel-qq.mjs": "c79234e8af71bf4beec4cddfc43793d5f0d896d3819eb5edace6e7d11b01fc6e",
     "src/channels/telegram/index.mjs": "1f309dee38395dbf3ac4367722ab35c4d80724f382cadef1ae1bbcdb9b27d88f",
     "src/channels/qq/index.mjs": "732e910aaf146cffc42fe3bb3cf99f0d010212e4ebc5e874e518e1e6628af6a4",
-    "vendor/wsz987/channel-harness/lib/message-converter.js": "b5280f22ce21eb85d00e60765e4f29eee8172ed97c1b8403b763e4b106710dca"
+    "vendor/wsz987/channel-harness/lib/message-converter.js": "b5280f22ce21eb85d00e60765e4f29eee8172ed97c1b8403b763e4b106710dca",
+    "vendor/wsz987/channel-harness/lib/reply-router.js": "49fc83894e7154e80e8f6421ada35c521926d02955422974e12285a3ded8483d",
+    "vendor/wsz987/channel-harness/lib/lifecycle.js": "10a5505dce2fd19f6c03af4454a6d12db46cf182a208204712c42887f0495aef",
+    "package.json": "bad0be6948af0b4405e145da37362580d7a9aa36952d90ddfbbdaa327c0ece2e"
   },
   "fullCheck": {
-    "status": "blocked",
-    "reason": "src/cards/seats.test.mjs needs a GitHub RLCard clone; network requests fail with ECONNRESET or connection timeout. Other check groups completed without reported failures."
+    "status": "pass",
+    "date": "2026-12-15",
+    "command": "npm run check",
+    "note": "Complete check passed, including network-dependent card tests; publication is verified separately after upload."
   },
   "reasoningOff": {
     "defaultVisible": true,
@@ -160,5 +165,32 @@
     "smoke": "pass",
     "liveTelegram": "not-run",
     "liveQQ": "not-run"
-  }
+  },
+  "channelSessionEvents": {
+    "date": "2026-12-14",
+    "runtime": "0.3.0-rc.1",
+    "registry": "official Session + ArraySessionData",
+    "network": "mocked",
+    "asyncEventRead": "pass",
+    "telegramAndQQFinalReply": "pass",
+    "replyReconciliation": "pass",
+    "oldSnapshotAndArrayFallback": "pass",
+    "rejectionContainment": "pass",
+    "regressionTests": 26,
+    "vendorReproducibility": "pass",
+    "build": "pass",
+    "smoke": "pass",
+    "desktopUpdateShutdownAcknowledgement": "not-run"
+  },
+  "additionalRuntimes": {
+    "0.3.0-rc.2": {
+      "report": "compatibility-0.5.5-rc2.json",
+      "gate": "pass",
+      "web": "pass",
+      "sessions": "pass",
+      "toolCatalog": "pass",
+      "channelReplies": "pass"
+    }
+  },
+  "publicationStatusAtVerification": "prepared, not yet published"
 }

@@ -145,7 +145,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 ## 安装
 
-当前版本为 **0.5.4**，可通过 npm 包 `dsh-work-components@0.5.4` 安装。改动见下文「更新日志」及 [CHANGELOG.md](./CHANGELOG.md)。
+当前版本为 **0.5.5**，可通过 npm 包 `dsh-work-components@0.5.5` 安装。改动见下文「更新日志」及 [CHANGELOG.md](./CHANGELOG.md)。
 
 在 DSH Desktop 里让智能体用内置的 `plugin_manager` 安装 bundle（不要自己在 profile 目录里跑 npm / pnpm，`install_bundle` 会完成包安装和 bundle 选择）：
 
@@ -164,7 +164,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 | 插件版本 | DSH 兼容声明 | 发布状态与验证范围 |
 | --- | --- | --- |
-| `0.5.5` | `0.2.2-rc.5`、`0.3.0-rc.1`（仅这两个精确版本） | 开发候选，尚未发布；新增 0.3.0-rc.1 隔离 Web 加载、设置保存、50 轮 JSONL 会话撤回后重开和继续追加验证。完整模型对话、Desktop 界面与 UIA 未验证 |
+| `0.5.5` | `0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`（仅这三个精确版本） | 正式版；0.3.0-rc.1 已验证隔离 Web 加载、设置保存与 50 轮 JSONL 撤回后续写；rc.2 已验证隔离 Web 加载、设置/组件 API、50 轮撤回后续写、工具发现、预设上下文过滤及通道回复恢复。完整模型对话、Desktop 界面与 UIA 未验证 |
 | `0.5.4` | `0.2.2-rc.5` | npm 已发布；构建、回归测试与独立生产安装通过；未单独重跑该版本的交互式宿主生命周期 |
 | `0.5.3` | `0.2.2-rc.5` | npm 已发布；构建、冒烟、隐私默认值与独立生产安装通过；未单独重跑该版本的交互式宿主生命周期 |
 | `0.5.0`、`0.5.1` | `0.2.2-rc.5` | 历史标签中的声明；目前 npm 注册表不再提供这些版本，GitHub Release 为草稿 |
@@ -503,8 +503,10 @@ DSH 0.3 的新提示在每步进入会话记录前过滤，发送模型请求前
 
 按版本从新到旧整理。最新改动见 [CHANGELOG.md](./CHANGELOG.md)；0.5.0 的中文全文保留在 [docs/release/CHANGELOG-0.5.0.md](./docs/release/CHANGELOG-0.5.0.md)。
 
-### 0.5.5（开发候选，尚未发布）
+### 0.5.5（2026-12-15）
 
+- 兼容声明增加精确版本 DSH `0.3.0-rc.2`；通过官方宿主门控、隔离 Web 加载及会话、工具和通道回复验证，不扩大到未验证的后续版本。
+- 修复 DSH 0.3 通道回复结束时读取已移除的 `Session.events` 导致宿主退出：改用异步 `readEvents()`，同步更新退出时的回复恢复，并记录异步终结错误，兼容旧版事件读取方式。
 - Telegram / QQ 的「消息携带用户 ID」开关改为仅影响私聊；群聊始终保留身份前缀，避免无法区分发言人。
 - 修复工具查询遇到“网页、浏览器、桌面”等关键词时直接加入整组工具的问题：自然语言需求交给模型筛选，默认最多返回 3 个；精确服务组名仍可展开整组，筛选失败时才使用有限的关键词兜底。
 - Telegram 收发支持多图相册（实验性）：入站相册合成一条会话消息，出站多图按每组最多 10 张发送；真实通道收发待验证。

@@ -4,7 +4,7 @@
 
 ## 已对照的门控
 
-规则来自官方 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility`，已对照 0.2.2-rc.5 和 0.3.0-rc.1，移植在 `src/plugin-compatibility.mjs`。单测在 `src/plugin-compatibility.test.mjs`。两个版本的门控规则一致：有 `engines.dsh` 时只看它。
+规则来自官方 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility`，已对照 0.2.2-rc.5、0.3.0-rc.1 和 0.3.0-rc.2，移植在 `src/plugin-compatibility.mjs`。单测在 `src/plugin-compatibility.test.mjs`。这三个版本的门控规则一致：有 `engines.dsh` 时只看它。
 
 - 自身有 `engines.dsh` 时只看这一条，忽略 peer。
 - 否则只检查名为 `@deepseek-ai/dsh` 或以 `@deepseek-ai/dsh-` 开头的 peer。
@@ -14,17 +14,18 @@
 - 不读取 `peerDependenciesMeta.optional`。写成 optional 也不会放过不匹配的运行时。
 - 测试不使用 allow-version 豁免。
 
-0.5.5 开发候选的 `engines.dsh` 与可选 peer 均为 `0.2.2-rc.5 || 0.3.0-rc.1`，仅包含这两个精确版本。已发布的 0.5.3、0.5.4 仍仅支持 0.2.2-rc.5；完整版本表见 [README](../README.md#dsh-版本兼容表)。门控匹配与宿主实测分别记录。
+0.5.5 的 `engines.dsh` 与可选 peer 均为 `0.2.2-rc.5 || 0.3.0-rc.1 || 0.3.0-rc.2`，仅包含这三个精确版本。已发布的 0.5.3、0.5.4 仍仅支持 0.2.2-rc.5；完整版本表见 [README](../README.md#dsh-版本兼容表)。门控匹配与宿主实测分别记录。
 
 | 运行时 | 门控 | 实机 |
 | --- | --- | --- |
-| `0.3.0-rc.1` | 仅 0.5.5 候选的声明匹配 | 独立官方 Web CLI 安装、启动、设置与组件 API、笔记启停与设置保存通过；官方 Session / JSONL 后端的 50 轮撤回、重开、继续写入通过 |
+| `0.3.0-rc.2` | 0.5.5 的声明匹配 | 官方门控、隔离 Web 启动、设置/组件 API 200、50 轮 JSONL 撤回后续写、预设上下文、工具发现及 Telegram/QQ 回复恢复通过 |
+| `0.3.0-rc.1` | 0.5.5 的声明匹配 | 独立官方 Web CLI 安装、启动、设置与组件 API、笔记启停与设置保存通过；官方 Session / JSONL 后端的 50 轮撤回、重开、继续写入通过 |
 | `0.2.2-rc.5` | `engines.dsh` 匹配 | 2026-11-25 重启本机 Desktop 后，设置页左侧有「工作组件」，页内能看到组件列表 |
 | `0.2.1-rc.5` | 不匹配，不再宣称 | 上一轮对照过门控，没有完成隔离安装 |
 | `0.2.0-rc.2` | 不匹配，未验证 | 未运行 |
 | `0.2.0` | 不匹配，不宣称兼容 | 未运行 |
-| 其他 DSH 版本（含 `0.3.0-alpha.1`、`0.3.0-rc.2`、`0.3.0`） | 不匹配，不宣称 | 未运行 |
-| 本机 Desktop | `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app.asar` 是 `@deepseek-ai/dsh-desktop` `0.2.2-rc.5` | 见验证记录 |
+| 其他 DSH 版本（含 `0.3.0-alpha.1`、`0.3.0-rc.3`、`0.3.0`） | 不匹配，不宣称 | 未运行 |
+| 2026-11-25 本机 Desktop | 当时 `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app.asar` 是 `@deepseek-ai/dsh-desktop` `0.2.2-rc.5` | 历史验证记录，不代表当前安装版本 |
 
 捆绑进 `devDependencies` 的宿主包没有抄进 `peerDependencies`。
 
@@ -50,7 +51,10 @@
 node scripts/verify-dsh-0.3.mjs --host-dir <isolated-host> --home <new-test-home> --report <report.json>
 node scripts/verify-dsh-context.mjs --host-dir <isolated-host> --report <context-report.json>
 node scripts/verify-dsh-tools.mjs --host-dir <isolated-host> --report <tools-report.json>
+node scripts/verify-dsh-channel-replies.mjs --host-dir <isolated-host> --report <replies-report.json>
 ```
+
+2026-12-14：针对 [DSH 0.3.0-rc.2](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.2)，在 Node 24.22.3 和独立 DSH_HOME 下验证官方门控、50 轮 JSONL 撤回后重开与续写、预设上下文过滤、工具发现和 Telegram/QQ 回合结束及退出时回复恢复。以实际 tarball 的生产安装验证隔离 Web 启动、设置和组件 API 200；不使用兼容豁免。验证范围及未运行项见 [rc.2 记录](./release/compatibility-0.5.5-rc2.json)。未验证 Desktop 更新退出确认、交互界面或真实通道收发。
 
 上下文验证使用官方 `installModelSelection`、`agentEvents` 和 `createScope`，先加载插件再创建 Agent，重复 50 轮原生模型切换提示生成与写入前过滤，覆盖预设切换、字面用户正文和卸载恢复。只在发送前过滤无法阻止历史界面显示注入，因此插件同时监听每个 Agent 的 `agent/pre-step`，且在 `agent/created` 后安装于宿主中间件外层。
 

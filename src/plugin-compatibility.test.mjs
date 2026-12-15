@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { evaluatePluginCompatibility } from './plugin-compatibility.mjs'
 
 const RUNTIME = '0.2.2-rc.5'
-const SUPPORTED = ['0.2.2-rc.5', '0.3.0-rc.1']
+const SUPPORTED = ['0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.2']
 const manifest = {
   name: 'dsh-work-components',
   version: '0.4.4',
@@ -72,7 +72,7 @@ test('package.json pins the tested runtimes and client inject layers stay distin
   assert.equal(pkg.peerDependencies['@deepseek-ai/dsh'], pkg.engines.dsh)
   assert.equal(pkg.peerDependenciesMeta['@deepseek-ai/dsh'].optional, true)
   for (const runtime of SUPPORTED) assert.equal(evaluatePluginCompatibility(pkg, {}, runtime), undefined)
-  for (const runtime of ['0.2.3-alpha.4', '0.3.0-alpha.1', '0.3.0-rc.2', '0.3.0', '0.3.1']) {
+  for (const runtime of ['0.2.3-alpha.4', '0.3.0-alpha.1', '0.3.0-rc.3', '0.3.0', '0.3.1']) {
     assert.ok(evaluatePluginCompatibility(pkg, {}, runtime), runtime)
   }
   assert.ok(evaluatePluginCompatibility(pkg, {}, '0.2.0-rc.2'))

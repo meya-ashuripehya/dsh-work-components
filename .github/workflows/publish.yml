@@ -92,14 +92,17 @@ jobs:
         run: |
           set -euo pipefail
           TAG="$GITHUB_REF_NAME"
+          NOTES="docs/release/CHANGELOG-${TAG#v}.md"
+          if [ ! -f "$NOTES" ]; then NOTES="CHANGELOG.md"; fi
           cp broker-build/DSHDesktopBroker.exe artifacts/DSHDesktopBroker-win-x64.exe
           TGZ=$(tr -d '\r' < artifacts/tgz-path.txt)
           (cd artifacts && sha256sum "$(basename "$TGZ")" > "$(basename "$TGZ").sha256")
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" artifacts/DSHDesktopBroker-win-x64.exe "$TGZ" "$TGZ.sha256" --clobber
           else
-            gh release create "$TAG" artifacts/DSHDesktopBroker-win-x64.exe "$TGZ" "$TGZ.sha256" --draft --title "$TAG" --notes "Privacy cleanup: no bundled personal owner identities or persona defaults; cross-session memory and group sharing require explicit opt-in. Includes the verified npm tarball, checksum and matching desktop broker."
+            gh release create "$TAG" artifacts/DSHDesktopBroker-win-x64.exe "$TGZ" "$TGZ.sha256" --draft --title "$TAG" --notes-file "$NOTES"
           fi
+          gh release edit "$TAG" --notes-file "$NOTES"
           rm -rf release-readback
           mkdir release-readback
           gh release download "$TAG" --pattern DSHDesktopBroker-win-x64.exe --dir release-readback

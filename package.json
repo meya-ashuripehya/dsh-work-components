@@ -126,7 +126,7 @@
   },
   "engines": {
     "node": "^22.19 || >=24",
-    "dsh": "0.2.2-rc.5 || 0.3.0-rc.1"
+    "dsh": "0.2.2-rc.5 || 0.3.0-rc.1 || 0.3.0-rc.2"
   },
   "publishConfig": {
     "access": "public",
@@ -165,7 +165,7 @@
     "lunar-javascript": "^1.7.7"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh": "0.2.2-rc.5 || 0.3.0-rc.1"
+    "@deepseek-ai/dsh": "0.2.2-rc.5 || 0.3.0-rc.1 || 0.3.0-rc.2"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh": {
