@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describeDay, shanghaiToday } from './day.mjs'
-import { weatherCodes, weatherKind, weatherKindFromText, weatherText, WEATHER_EMOJI } from './weather.mjs'
+import { openMeteoFetch, weatherCodes, weatherKind, weatherKindFromText, weatherText, WEATHER_EMOJI } from './weather.mjs'
 import { buildMonth } from './month.mjs'
 import { deleteEvent, listEvents, saveEvent } from './store.mjs'
 import { createCalendarTools } from './tools.mjs'
@@ -147,6 +147,65 @@ test('calendar month uses Open-Meteo and attaches a stubbed forecast', async () 
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('open-meteo fetch retries a direct connection after the process fetch fails', async () => {
+  let proxied = 0
+  const directFetch = async (_url, init) => {
+    assert.ok(init.dispatcher)
+    assert.equal(init.signal.aborted, false)
+    return { ok: true, status: 200 }
+  }
+  const response = await openMeteoFetch('https://api.open-meteo.com/v1/forecast', {
+    signal: AbortSignal.timeout(12000),
+  }, {
+    fetchImpl: async () => {
+      proxied += 1
+      throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } })
+    },
+    directFetch,
+  })
+  assert.equal(proxied, 1)
+  assert.equal(response.status, 200)
+})
+
+test('open-meteo fetch does not reconnect when the process fetch succeeds', async () => {
+  let direct = 0
+  const response = await openMeteoFetch('https://api.open-meteo.com/v1/forecast', {}, {
+    fetchImpl: async () => ({ ok: true, status: 200 }),
+    directFetch: async () => { direct += 1 },
+  })
+  assert.equal(response.status, 200)
+  assert.equal(direct, 0)
+})
+
+test('weather fallback respects caller cancellation and refreshes an expired timeout', async () => {
+  const abort = new AbortController()
+  abort.abort()
+  await assert.rejects(openMeteoFetch('https://api.open-meteo.com/', { signal: abort.signal }, {
+    fetchImpl: async () => { throw abort.signal.reason },
+    directFetch: async () => assert.fail('cancelled request must not retry'),
+  }), { name: 'AbortError' })
+  const timeout = new AbortController()
+  timeout.abort(new DOMException('request expired', 'TimeoutError'))
+  await openMeteoFetch('https://api.open-meteo.com/', { signal: timeout.signal }, {
+    fetchImpl: async () => { throw timeout.signal.reason },
+    directFetch: async (_url, init) => { assert.equal(init.signal.aborted, false); return { ok: true } },
+  })
+  const active = new AbortController()
+  await openMeteoFetch('https://api.open-meteo.com/', { signal: active.signal }, {
+    fetchImpl: async () => { throw new TypeError('fetch failed') },
+    directFetch: async (_url, init) => { active.abort(); assert.equal(init.signal.aborted, true); return { ok: true } },
+  })
+})
+
+test('weather failure keeps the underlying network code', async () => {
+  const view = await buildMonth('2026-02', {
+    now: new Date('2026-02-17T04:00:00Z'),
+    city: '成都',
+    fetchImpl: async () => { throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }) },
+  })
+  assert.match(view.weather.error, /天气请求失败：fetch failed（ECONNRESET）/)
 })
 
 test('every Open-Meteo weather code maps to a kind and a telegram emoji', () => {

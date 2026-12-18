@@ -54,6 +54,13 @@ const lift = scope.ctx.tools.restrict({ deny: ['card_open'] })
 assert.equal(listCatalog(ctx.tools, agent).some(t => t.name === 'card_open'), false)
 assert.equal(tracker.names(agent).has('card_open'), false)
 lift()
+// A chat/tool-free scope must not regain tools through catalog discovery or old pins.
+const denyAll = scope.ctx.tools.restrict({ deny: ctx.tools.getAll(agent).map(tool => tool.name) })
+assert.equal(listCatalog(ctx.tools, agent).length, 0)
+assert.equal(tracker.names(agent).size, 0)
+const deniedLookup = await finder.execute({ query: 'card_open' }, { agent })
+assert.deepEqual(deniedLookup.tools || [], [])
+denyAll()
 config.cardsEnabled = false
 await feature.sync()
 assert.equal(ctx.tools.getAll(agent).length, 0)
@@ -64,6 +71,6 @@ await scope.dispose()
 offRoot()
 const report = { runtime: JSON.parse(readFileSync(join(host, 'node_modules/@deepseek-ai/dsh-tools/package.json'))).version,
   network: 'none', registry: 'official ToolsService + NativeToolRegistry', cardToolCount: 5,
-  enabledDiscovery: 'pass', reportedQuery: 'pass', exactCardOpen: 'pass', scopedRestrictions: 'pass', disabledRemoval: 'pass' }
+  enabledDiscovery: 'pass', reportedQuery: 'pass', exactCardOpen: 'pass', scopedRestrictions: 'pass', allToolsDenied: 'pass', disabledRemoval: 'pass' }
 writeFileSync(arg('--report'), JSON.stringify(report, null, 2) + '\n')
 console.log(report)

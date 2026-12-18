@@ -1,7 +1,12 @@
 /**
  * 日历天气预报。数据来自 Open-Meteo（CC BY 4.0），不使用高德，也不需要 Key。
- * 使用进程自己的 fetch，从而沿用 HTTPS_PROXY；不走地图的直连代理绕过。
+ * 先用进程自己的 fetch（沿用 HTTPS_PROXY）。这一跳失败时再用独立连接直连一次：
+ * 本机代理连不上 Open-Meteo 时，直连通常是通的。
  */
+import { Agent, fetch as undiciFetch } from 'undici'
+
+/** 不读取 HTTPS_PROXY / NODE_USE_ENV_PROXY 的连接。 */
+const directAgent = new Agent()
 
 const GEOCODE = 'https://geocoding-api.open-meteo.com/v1/search'
 const FORECAST = 'https://api.open-meteo.com/v1/forecast'
@@ -156,12 +161,55 @@ function formatTemp(value) {
   return String(Math.round(n))
 }
 
+function withCause(message, error) {
+  const code = error?.cause?.code || error?.code
+  if (code && !message.includes(String(code))) return message + '（' + code + '）'
+  return message
+}
+
 function fail(error) {
   const name = error?.name
-  if (name === 'TimeoutError' || name === 'AbortError') return new Error('天气请求失败：超时')
-  const message = String(error?.message || '网络错误')
+  if (name === 'TimeoutError' || name === 'AbortError') return new Error(withCause('天气请求失败：超时', error))
+  const message = withCause(String(error?.message || '网络错误'), error)
   if (message.startsWith('天气请求失败')) return error instanceof Error ? error : new Error(message)
   return new Error('天气请求失败：' + message)
+}
+
+function isNetworkFailure(error) {
+  const name = error?.name
+  if (name === 'TimeoutError' || name === 'AbortError' || name === 'TypeError') return true
+  const code = String(error?.cause?.code || error?.code || '')
+  return /^(UND_ERR_|ECONN|ENOTFOUND|EAI_|ETIMEDOUT|EPIPE|EHOST|ENET)/.test(code)
+}
+
+/**
+ * 先走进程 fetch（含环境变量代理），网络失败后再用独立连接直连。
+ * 第二次使用新的超时，避免第一次的 AbortSignal 已经中止。
+ * @param {string | URL} url
+ * @param {RequestInit} [init]
+ * @param {{ fetchImpl?: typeof fetch, directFetch?: typeof fetch, dispatcher?: object }} [deps]
+ */
+export async function openMeteoFetch(url, init = {}, deps = {}) {
+  const proxied = deps.fetchImpl || globalThis.fetch
+  const direct = deps.directFetch || undiciFetch
+  try {
+    return await proxied(url, init)
+  } catch (error) {
+    // Explicit cancellation must never start another request. A request timeout
+    // may retry with a fresh budget, while a later caller abort still cancels it.
+    if (init.signal?.aborted && init.signal.reason?.name !== 'TimeoutError') throw error
+    if (!isNetworkFailure(error)) throw error
+    try {
+      const timeout = AbortSignal.timeout(12000)
+      const signal = init.signal && !init.signal.aborted ? AbortSignal.any([init.signal, timeout]) : timeout
+      return await direct(url, { ...init, dispatcher: deps.dispatcher || directAgent, signal })
+    } catch (directError) {
+      if (directError && typeof directError === 'object' && !directError.cause) {
+        try { directError.cause = error.cause || error } catch { /* 原因挂不上时仍抛出直连错误 */ }
+      }
+      throw directError
+    }
+  }
 }
 
 async function getJson(url, fetchImpl) {
@@ -194,7 +242,7 @@ async function getJson(url, fetchImpl) {
  * @param {typeof fetch} [fetchImpl]
  * @returns {Promise<{ city: string, source: string, forecasts: object[] }>}
  */
-export async function forecastCity(city, fetchImpl = globalThis.fetch) {
+export async function forecastCity(city, fetchImpl = openMeteoFetch) {
   const name = String(city ?? '').trim()
   if (!name) return null
   if (/^\d+$/.test(name)) throw new Error('天气城市请填写城市名，例如成都')

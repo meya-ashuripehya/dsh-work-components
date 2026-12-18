@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.6 (2026-12-17)
+
+- Add exact DSH 0.3.0-rc.3 and 0.3.0-rc.4 compatibility after official host gate, JSONL recall, context, scoped catalog, channel reply and isolated Web checks. Keep historical package compatibility declarations unchanged.
+- Resume a bound Telegram/QQ session with its persisted Agent preset after restart, even if the channel card still names a different preset. Desktop preset switches no longer require a desktop message before the channel can continue that session.
+- Use the same dropdowns as Telegram for the QQ private-chat preset and conversation binding. The preset list comes from DSH; a filled preset overrides the selected seat preset, while the seat still supplies provider and model.
+- Remove blanket experimental badges from ordinary MCP work components while retaining explicit experimental/development labels.
+- Retry Open-Meteo network failures with one direct connection, preserving explicit cancellation and network error details.
+- Add generic ComfyUI resource guidance, clear personal preset defaults and machine snapshots, and validate fresh defaults in production-package checks.
+
 ## 0.5.5 (2026-12-15)
 
 - Add exact DSH 0.3.0-rc.2 support after isolated official gate, Web API, JSONL recall, context, catalog and reply-reconciliation checks; keep later versions outside the declared range.

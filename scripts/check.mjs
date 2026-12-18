@@ -13,7 +13,7 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const problems = []
 
 try {
-  execFileSync(process.execPath, ['--test', join(root, 'scripts', 'package-contract.test.mjs'), join(root, 'src', 'feature-policy.test.mjs'), join(root, 'src', 'channels', 'privacy-defaults.test.mjs')], { stdio: 'pipe' })
+  execFileSync(process.execPath, ['--test', join(root, 'scripts', 'package-contract.test.mjs'), join(root, 'src', 'feature-policy.test.mjs'), join(root, 'src', 'channels', 'privacy-defaults.test.mjs'), join(root, 'src', 'components', 'comfyui', 'guidance.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('package contract failed:\n' + String(error.stdout || error.stderr || error.message))
 }
@@ -76,6 +76,9 @@ if (existsSync(join(root, 'lib', 'channel-telegram.mjs'))) {
   for (const key of ['telegramProactiveSendEnabled', 'telegramProactiveSendAllowlist', 'qqProactiveSendEnabled', 'qqProactiveSendAllowlist']) {
     if (!client.includes(`key: "${key}"`)) problems.push(`lib/client.js lacks INPUT_FIELDS entry ${key}`)
   }
+  if (!client.includes('key: "qqPreset", label: "私聊预设", type: "dshpreset"')) problems.push('lib/client.js QQ 私聊预设 must be a DSH preset dropdown')
+  if (/key: "qqPreset"[^\n]*type: "text"/.test(client)) problems.push('lib/client.js QQ 私聊预设 must not be a text field')
+  if (!client.includes('panel: "qq-ai"') || !client.includes('buildChannelBindingsPanel(host, "qq", "main")')) problems.push('lib/client.js QQ 绑定会话 must sit in the AI section with the shared session dropdown')
 }
 
 // 主动发送：开关、白名单、Telegram 绑定选账号、预设可见性、文件出站（node:test，模拟出站）。
@@ -90,6 +93,20 @@ try {
   execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'qq', 'owner-gate.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('src/channels/qq/owner-gate.test.mjs failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 20).join('\n'))
+}
+
+// QQ 私聊预设覆盖席位上的 preset，席位仍提供模型和供应商。
+try {
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'qq', 'accounts.test.mjs')], { stdio: 'pipe' })
+} catch (error) {
+  problems.push('src/channels/qq/accounts.test.mjs failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 20).join('\n'))
+}
+
+// 已绑定会话在桌面端改过预设后，重启仍按会话自己的预设恢复，不能要求先从桌面端发一条消息。
+try {
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'resume-persisted-preset.test.mjs')], { stdio: 'pipe' })
+} catch (error) {
+  problems.push('src/channels/resume-persisted-preset.test.mjs failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 20).join('\n'))
 }
 
 const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'))

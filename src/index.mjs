@@ -62,6 +62,7 @@ import { mountSessionControls, handleSessionApi } from './session-controls/index
 import { roomConflictMessage } from './channels/telegram/group-conflict.mjs'
 import { createTelegramChannel, telegramSchemaShape, TELEGRAM_BOTS_KEY } from './channels/telegram/index.mjs'
 import { createQQChannel, qqSchemaShape } from './channels/qq/index.mjs'
+import { accountRouteOf as qqAccountRouteOf } from './channels/qq/accounts.mjs'
 import { aliasPatchFromBots, migrateTelegramBots, resolveChannelAccounts, syncAliasesIntoBots } from './channels/telegram/accounts.mjs'
 import { classifyPreview, loadLocalFile, mmFileBlock, registerFilePreview, streamFilePreview, textPreview } from './channels/telegram/files.mjs'
 import { extractContentPreview } from './channels/telegram/office-preview.mjs'
@@ -388,8 +389,8 @@ export const SettingsSchema = z.object({
   stickersEnabled: z.boolean().default(true).description('启用表情包工具：sticker_search / sticker_save / sticker_send。本地维护标签化图片库，发送时按普通图片出站。默认开启。关闭后卸下工具，已保存的表情包仍保留。'),
   stickersDefaultPackId: z.string().default('').description('导入/保存未指定包时使用的默认表情包 id；留空则使用名为「默认」的包。'),
   immersiveEnabled: z.boolean().default(false).description('沉浸工具（开发中功能，默认关闭）：让纯对话预设的角色在不跳戏的前提下用上全部工具。前台角色在模型请求里只看到一把「门」（errand），不再看到工具清单；办事交给隐藏的后台助手会话（拿真正的工具，含你装的任何 MCP），结果当作一段普通的话还回去，由角色用自己的口吻转述。陌生人触发时只用后台助手的「访客」档，只放行 owner-gate 开放集合里的无副作用工具；改本机的事仍只给所有者。预设锁在会话上，本功能不改会话预设，是在请求层收敛工具。'),
-  immersivePresets: z.string().default('qq-bare').description('沉浸前台预设：这些预设的会话只看到「门」，逗号/空格分隔。默认 qq-bare（纯对话）。'),
-  immersiveHelperPreset: z.string().default('qq-tools-only').description('后台助手使用的预设（需带全套工具插件）。默认 qq-tools-only。助手会话在会话列表里可见：「后台助手（所有者）」「后台助手（访客）」。'),
+  immersivePresets: z.string().default('').description('沉浸前台预设：这些预设的会话只看到「门」，逗号/空格分隔。留空不匹配任何预设。'),
+  immersiveHelperPreset: z.string().default('').description('后台助手使用的预设（需带全套工具插件），必须明确选择。助手会话在会话列表里可见：「后台助手（所有者）」「后台助手（访客）」。'),
   immersiveKeepTools: z.string().default('').description('前台角色除了「门」以外直接保留的工具名，逗号/空格分隔。留空 = 表情包两件套 sticker_search、sticker_send；填 none 表示一个都不留。依赖当前会话上下文的工具（如 group_memory）需要放在这里，后台助手拿不到会话上下文。'),
   immersiveHint: z.string().default('').description('追加到前台角色系统提示末尾的说明（对方看不到）：告诉模型它有 errand 这个真实功能、什么时候该调、不要在剧情里假装做、不要向对方提起。纯对话预设不带任何工具使用指引，不补这一段模型基本不会去调。留空 = 用内置说明；填 none = 不追加；填别的 = 用你自己的文字。'),
   immersiveErrandTimeoutSec: z.number().default(90).description('单件差事的总时限（秒，含排队），10–600，默认 90。超时取消并让角色收到一句「没办成」。'),
@@ -412,7 +413,7 @@ export const SettingsSchema = z.object({
   cardsEnabled: z.boolean().default(false).description('启用牌类工具：当前会话里的 AI 用 card_open / card_look / card_play / card_close / card_reset 打二十一点、勒杜克、限注德州、UNO 或斗地主。聊天室启用后可按座位开局，暗牌不进入群和其他成员的上下文。默认关闭。关闭后卸下工具并收起当前牌桌，已下载的规则源和各会话存档仍保留。'),
   cardsUnoPlayers: z.number().default(4).description('UNO 人数（含您本人），可设 2 至 10 人，默认 4 人。其余座位由插件内置的对手补齐。仅对新开的牌局生效；已有存档按存档中的人数续局。'),
   cardsPlayerName: z.string().default('').description('牌桌上你的名字。留空或只有空白时按 user。你出牌后发给 AI 的句子会带上这个名字。'),
-  calendarCity: z.string().default('').description('日历天气预报使用的城市名，例如成都。留空则不请求天气。数据来自 Open-Meteo，不使用高德 Key。请求沿用当前进程的代理。'),
+  calendarCity: z.string().default('').description('日历天气预报使用的城市名，例如成都。留空则不请求天气。数据来自 Open-Meteo，不使用高德 Key。先沿用当前进程的代理，连不上时再直连一次。'),
 
   ...balanceSchemaShape(z),
 
@@ -1209,7 +1210,10 @@ export function apply(ctx, config) {
             if (channel !== 'telegram' && channel !== 'qq') return sendJson(res, 400, { ok: false, error: '未知通道' })
             const accounts = channel === 'telegram'
               ? resolveChannelAccounts(current).map((a) => ({ id: a.id, name: a.name, preset: a.preset || '', provider: a.provider || '', model: a.model || '' }))
-              : [{ id: 'main', name: 'QQ', preset: current.qqPreset || '', provider: '', model: '' }]
+              : (() => {
+                const route = qqAccountRouteOf(current, Array.isArray(current.chatroomSeats) ? current.chatroomSeats : [])
+                return [{ id: 'main', name: 'QQ', preset: route?.preset || current.qqPreset || '', provider: route?.provider || '', model: route?.model || '' }]
+              })()
             const bindings = await listChannelBindings(channel, account)
             const sessions = await listSessionChoices({ includeArchived: url.searchParams.get('archived') === '1' })
             // A projection may be pruned while its durable binding still exists. Keep the current

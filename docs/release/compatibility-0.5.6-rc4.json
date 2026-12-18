@@ -1,0 +1,115 @@
+{
+  "version": "0.5.6",
+  "published": false,
+  "certified": false,
+  "date": "2026-12-17",
+  "runtime": "0.3.0-rc.4",
+  "node": "24.22.3",
+  "scope": "isolated official host and production tarball Web API; no live model calls or external channel sends",
+  "compatibility": {
+    "runtime": "0.3.0-rc.4",
+    "node": "24.22.3",
+    "officialGate": "pass",
+    "allFourNativeVerifiers": "pass"
+  },
+  "sessions": {
+    "runtime": "0.3.0-rc.4",
+    "node": "v24.22.3",
+    "turns": 50,
+    "presetSelection": "pass",
+    "jsonlWriteAndRead": "pass",
+    "physicalRecall": "pass",
+    "officialReopenAfterRecall": "pass",
+    "appendAfterRecall": "pass"
+  },
+  "context": {
+    "runtime": "0.3.0-rc.4",
+    "network": "none",
+    "nativeModelSelectionMiddleware": "pass",
+    "scopedPrependOrdering": "pass",
+    "turns": 50,
+    "beforeAdmissionFilter": "pass",
+    "literalUserText": "pass",
+    "presetSwitch": "pass",
+    "unloadRestoresNativeBehavior": "pass"
+  },
+  "toolCatalog": {
+    "runtime": "0.3.0-rc.4",
+    "network": "none",
+    "registry": "official ToolsService + NativeToolRegistry",
+    "cardToolCount": 5,
+    "enabledDiscovery": "pass",
+    "reportedQuery": "pass",
+    "exactCardOpen": "pass",
+    "scopedRestrictions": "pass",
+    "allToolsDenied": "pass",
+    "disabledRemoval": "pass"
+  },
+  "channelReplies": {
+    "runtime": "0.3.0-rc.4",
+    "node": "v24.22.3",
+    "network": "mocked",
+    "session": "official Session + ArraySessionData",
+    "telegramFinalReply": "pass",
+    "qqFinalReply": "pass",
+    "shutdownReplyReconciliation": "pass"
+  },
+  "web": {
+    "runtime": "0.3.0-rc.4",
+    "boot": "pass",
+    "plugin": "production tarball install",
+    "APIs": [
+      {
+        "path": "/dsh-workbench/api/settings",
+        "status": 200
+      },
+      {
+        "path": "/dsh-workbench/api/components",
+        "status": 200
+      }
+    ]
+  },
+  "productionInstall": {
+    "status": "pass",
+    "hostPackages": [],
+    "neutralFreshDefaults": "pass"
+  },
+  "build": "pass",
+  "smoke": "pass",
+  "packageContractAndPrivacyScan": "pass",
+  "sizeLimit": "pass",
+  "fullCheck": {
+    "status": "pass",
+    "command": "npm run check",
+    "cardSource": "isolated cache at fixed upstream commit d7d0a957baf4cc7225a50522adb0164bf130a9d0"
+  },
+  "notRun": [
+    "Desktop update shutdown acknowledgement",
+    "Desktop/browser UI interaction",
+    "live model turn",
+    "Telegram/QQ external delivery",
+    "SQLite physical recall"
+  ],
+  "reproduce": [
+    "node scripts/verify-dsh-0.3.mjs --host-dir <isolated-rc4-host> --home <new-home> --report <sessions.json>",
+    "node scripts/verify-dsh-context.mjs --host-dir <isolated-rc4-host> --report <context.json>",
+    "node scripts/verify-dsh-tools.mjs --host-dir <isolated-rc4-host> --report <tools.json>",
+    "node scripts/verify-dsh-channel-replies.mjs --host-dir <isolated-rc4-host> --report <replies.json>"
+  ],
+  "codeSha256": {
+    "package.json": "6750edfbc01fff0689f7444c0f88101f4f69bffdf04e4f1819b95856583549d1",
+    "lib/index.mjs": "2782e41b455c4ad747e2ac56f41489f46406ec6ecaabf357cc4179d53ee6d8fc",
+    "lib/client.js": "20af61970e246b82af794f551c4404bca436694724cd730b7fd4f59a4792c922",
+    "lib/channel-telegram.mjs": "0720d1c36ef69f551f71a4946b5f56ce4650b7485bdfb8b491564914037f389c",
+    "lib/channel-qq.mjs": "6722384adf64432d91d90724024b44bac3172599d0fe1fb7d8248836753e9ad4",
+    "src/immersive/index.mjs": "7fe4cf1e4f63c0ebb902ed8410eb1dc8eead0fcc8efbdc65c7a78370b5b14def",
+    "src/immersive/helper.mjs": "c896c3312d27dfcbd3bd4ca6ab988353a7bfe728349ec9b93de1e14797df5a22",
+    "src/calendar/weather.mjs": "621ccdd013c566c24d8d7aaf39242f7da7925bc87b1c7439f06711fcf38d8491",
+    "src/components/comfyui/guidance.mjs": "3c131a12d792926ef18a31a883d62a4202f8669979f0da2d9d90a2a3b757baf9",
+    "src/channels/qq/accounts.mjs": "ecff15c292c76e669f0c843da8acdbf33edefecdc67aad27ae43084560c7942a",
+    "vendor/wsz987/channel-harness/lib/agent-manager.js": "f9725a6b8bed59e341c8a0969bff4fa4db0c3fd1038d65c6f0d01b0fdbacf5a9"
+  },
+  "initialFocusedRegressionTests": 89,
+  "finalReleaseReview": "verification-0.5.6.json",
+  "publicationStatusAtVerification": "prepared, not yet published"
+}

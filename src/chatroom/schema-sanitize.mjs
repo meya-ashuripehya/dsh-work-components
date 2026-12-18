@@ -8,6 +8,8 @@
  * 聊天室目录、toGeminiTools、以及 google-schema 对宿主 llm.stream / prepareCall 的改写都走这里。
  * DeepSeek 在 model.toolUpdate 开启时不发 options.tools，而发 toolHistory 里的声明，所以历史也要折叠。
  */
+import { withComfyuiGuidance } from '../components/comfyui/guidance.mjs'
+
 const MAP_KEYS = ['properties', 'patternProperties', '$defs', 'definitions']
 const LIST_KEYS = ['anyOf', 'oneOf', 'allOf']
 const ONE_KEYS = ['additionalProperties', 'not', 'if', 'then', 'else', 'contains', 'propertyNames']
@@ -59,6 +61,7 @@ export function sanitizeToolSchemas(tools) {
   if (!Array.isArray(tools)) return tools
   return tools.map((t) => {
     if (!t || typeof t !== 'object') return t
+    t = withComfyuiGuidance(t)
     let touch = false
     const patch = {}
     for (const key of TOOL_SCHEMA_KEYS) {

@@ -159,6 +159,7 @@ export function createHelperPool(deps) {
   /** 取（必要时 resume / 新建 / 轮换）某种助手的智能体。 */
   async function ensure(kind) {
     const settings = deps.getSettings()
+    if (!String(settings.helperPreset || '').trim()) throw new Error('请先配置后台助手预设')
     const maxTurns = Math.max(1, Number(settings.maxTurns) || 30)
     const persisted = state.current[kind]
     const cur = handles.get(kind)

@@ -23,8 +23,18 @@ test('every hidden feature stays opt-in and uses the development label', () => {
   assert.equal(withHiddenFeatureDefaults({ chatroomEnabled: true }).chatroomEnabled, true)
 })
 
-test('visible features without individual end-to-end evidence are experimental', () => {
-  for (const feature of ctx.features.filter((f) => !f.hidden)) assert.equal(ctx.maturity(feature), 'experimental')
+test('ordinary MCP work components do not receive a blanket experimental badge', () => {
+  const components = ctx.features.filter(f => f.component && f.group === '工作组件' && !f.hidden)
+  assert.ok(components.length > 10)
+  for (const feature of components.filter(f => !f.experimental && !f.maturity)) assert.equal(ctx.maturity(feature), null, feature.id)
+  assert.equal(ctx.maturity({ group: '工作组件', component: 'local-example', moduleSource: 'local' }), null)
+  assert.equal(ctx.maturity({ group: '工作组件', component: 'experimental-example', experimental: true }), 'experimental')
+  assert.equal(ctx.maturity({ group: '工作组件', component: 'experimental-example', maturity: 'experimental' }), 'experimental')
+  assert.equal(ctx.maturity({ group: '工作组件', component: 'developing-example', maturity: 'development' }), 'development')
+})
+
+test('other visible features retain their experimental labels without verification evidence', () => {
+  for (const feature of ctx.features.filter(f => !f.hidden && !(f.component && f.group === '工作组件'))) assert.equal(ctx.maturity(feature), 'experimental', feature.id)
   assert.equal(ctx.maturity({ maturity: 'verified' }), 'experimental')
   assert.equal(ctx.maturity({ maturity: 'verified', verificationEvidence: 'record' }), null)
   assert.equal(ctx.maturity({ hidden: true, maturity: 'verified', verificationEvidence: 'record' }), 'development')

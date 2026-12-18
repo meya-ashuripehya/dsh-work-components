@@ -300,7 +300,7 @@ export function startQQ(ctx, options) {
   if (debugTrace === true) process.env.DSH_QQ_TRACE = '1'
   else delete process.env.DSH_QQ_TRACE
 
-  // QQ：单席位路由（settings.qqSeatId → 席位池），不是聊天室多 AI 名册。
+  // QQ：席位提供模型和供应商；qqPreset 是私聊预设，填写时覆盖席位 preset。
   const lead = routeOf(defaultRoute) || accountRouteOf({ qqPreset: preset, qqSeatId: seatId }, seats)
   const hConfig = harnessConfig({
     inboundPreempt,
