@@ -26,8 +26,8 @@ export const DEFAULT_HISTORY_WINDOW = 24
 export const DEFAULT_TOKEN_THRESHOLD = 150000
 /** Fixed per-image token estimate (real images sent to vision models). */
 export const IMAGE_TOKENS = 1500
-/** Auto-compress never waits past this share of a model's known context window. */
-export const CONTEXT_WINDOW_SHARE = 0.75
+/** Auto-compress starts at this share of the room's smallest known model window. */
+export const CONTEXT_WINDOW_SHARE = 0.9
 /** Shown when no summarizer model is selected (auto and manual compress). */
 export const UNCONFIGURED_NOTICE = '自动压缩未启用：请选择摘要模型'
 export const SUMMARY_MAX_CHARS = 6000
@@ -77,11 +77,50 @@ export function estimateRequestTokens({ system = '', messages = [], tools = [] }
   return n
 }
 
-/** Auto-compress threshold for one member: min(setting, 75% of the model's context window if known). */
+/**
+ * Auto-compress threshold. A known context window uses floor(window * 90%).
+ * The room setting is only the fallback when no window can be read.
+ */
 export function effectiveThreshold(setting, contextWindow = 0) {
-  const base = Math.max(1000, Math.floor(Number(setting) || DEFAULT_TOKEN_THRESHOLD))
   const cw = Math.floor(Number(contextWindow) || 0)
-  return cw > 0 ? Math.max(1000, Math.min(base, Math.floor(cw * CONTEXT_WINDOW_SHARE))) : base
+  if (cw > 0) return Math.max(1000, Math.floor(cw * CONTEXT_WINDOW_SHARE))
+  const base = Math.floor(Number(setting))
+  return Math.max(1000, Number.isFinite(base) && base > 0 ? base : DEFAULT_TOKEN_THRESHOLD)
+}
+
+/** DSH resolveModelInfo puts the window on info.context.contextWindow. Older shapes used the top level. */
+export function contextWindowFromInfo(info) {
+  const raw = info?.context?.contextWindow ?? info?.contextWindow
+  const n = Math.floor(Number(raw) || 0)
+  return n > 0 ? n : 0
+}
+
+/**
+ * Smallest known window among the seats passed in (already the current room's enabled members).
+ * Seats with no provider, no model, or an unreadable window are skipped.
+ * When none are known, threshold falls back to the room setting.
+ */
+export function roomContextPlan(members, windows = {}, fallback) {
+  const rows = []
+  for (const seat of members || []) {
+    if (!seat || seat.enabled === false) continue
+    if (!String(seat.provider || '').trim() || !String(seat.model || '').trim()) continue
+    const raw = windows instanceof Map ? windows.get(seat.id) : windows?.[seat.id]
+    const window = Math.max(0, Math.floor(Number(raw) || 0))
+    rows.push({ id: seat.id, name: seat.name || seat.id, window })
+  }
+  const known = rows.filter((row) => row.window > 0).sort((a, b) => a.window - b.window || String(a.id).localeCompare(String(b.id)))
+  if (!known.length) {
+    return { source: null, window: 0, threshold: effectiveThreshold(fallback, 0), fallback: true, members: rows }
+  }
+  const min = known[0]
+  return {
+    source: { id: min.id, name: min.name },
+    window: min.window,
+    threshold: effectiveThreshold(0, min.window),
+    fallback: false,
+    members: rows,
+  }
 }
 
 const hasAtt = (m) => (Array.isArray(m.attachments) && m.attachments.length > 0) || (Array.isArray(m.videoLinks) && m.videoLinks.length > 0)

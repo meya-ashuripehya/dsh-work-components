@@ -5,6 +5,7 @@
  * 顶层 telegramPreset / telegramGroupPreset / telegramTokenRef 只是 main 行的兼容别名。
  */
 import { createHash } from 'node:crypto'
+import { normalizeSeats } from '../../chatroom/seats.mjs'
 
 export const MAIN_ACCOUNT = 'main'
 export const DEFAULT_TOKEN_REF = 'TELEGRAM_BOT_TOKEN'
@@ -43,6 +44,10 @@ function modelFields(raw) {
   }
 }
 
+function seatIdOf(raw) {
+  return clip(raw?.seatId, 40).toLowerCase().replace(/[^a-z0-9-]/g, '')
+}
+
 function mainFromLegacy(cfg = {}) {
   return {
     id: MAIN_ACCOUNT,
@@ -55,6 +60,7 @@ function mainFromLegacy(cfg = {}) {
     provider: '',
     model: '',
     reasoningEffort: '',
+    seatId: '',
   }
 }
 
@@ -69,6 +75,7 @@ function normalizeMain(raw, cfg) {
     groupPreset: clip(raw?.groupPreset, 80),
     enabled: raw?.enabled !== false,
     builtin: true,
+    seatId: seatIdOf(raw),
     ...modelFields(raw),
   }
 }
@@ -92,6 +99,7 @@ export function normalizeExtraBots(input) {
       groupPreset: clip(raw.groupPreset, 80),
       enabled: raw.enabled !== false,
       builtin: false,
+      seatId: seatIdOf(raw),
       ...modelFields(raw),
     })
   }
@@ -221,9 +229,33 @@ export function prepareStartedAccounts(accounts, tokensByRef = {}, _reservedToke
   return { started, skipped }
 }
 
-/** 一个账号要写进 harness 的路由。空字段不写，避免把预设或模型清成空串。 */
-export function accountRouteOf(account) {
+/** 机器人上的 seatId 对应的席位。没有 seatId，或席位已不在池里时返回 null。 */
+export function seatForAccount(account, seats) {
+  const id = seatIdOf(account)
+  if (!id) return null
+  const list = Array.isArray(seats) ? seats : []
+  return list.find((seat) => String(seat?.id || '').trim().toLowerCase() === id) || null
+}
+
+function routeFromSeat(seat) {
+  if (!seat || typeof seat !== 'object') return null
+  const route = {}
+  if (seat.preset) route.preset = clip(seat.preset, 80)
+  if (seat.provider) route.provider = clip(seat.provider, 80)
+  if (seat.model) route.model = clip(seat.model, 120)
+  if (seat.reasoningEffort) route.reasoningEffort = clip(seat.reasoningEffort, 40)
+  return Object.keys(route).length ? route : null
+}
+
+/**
+ * 一个账号要写进 harness 的路由。空字段不写，避免把预设或模型清成空串。
+ * 绑了席位且席位还在时，私聊和群聊都用席位的预设、模型、推理强度，不再读机器人自己的字段。
+ * 没有 seatId，或席位已被删掉时，继续用机器人原来的字段。
+ */
+export function accountRouteOf(account, seats) {
   if (!account) return null
+  const seat = seatForAccount(account, seats)
+  if (seat) return routeFromSeat(seat)
   const route = {}
   if (account.preset) route.preset = account.preset
   if (account.provider) route.provider = account.provider
@@ -233,10 +265,10 @@ export function accountRouteOf(account) {
 }
 
 /** 每个已启动账号一条路由，含 main。值为 { preset?, provider?, model?, reasoningEffort? }。 */
-export function accountRouteMap(started) {
+export function accountRouteMap(started, seats) {
   const out = {}
   for (const account of started || []) {
-    const route = accountRouteOf(account)
+    const route = accountRouteOf(account, seats)
     if (route) out[account.id] = route
   }
   return out
@@ -250,13 +282,56 @@ export function accountRouteLines(started) {
     .join('\n')
 }
 
-/** 各账号的群聊预设。留空的不写入，群聊就沿用该账号的私聊预设。 */
-export function groupPresetMap(started) {
+/**
+ * 各账号的群聊预设。留空的不写入，群聊就沿用该账号的私聊预设。
+ * 已经绑到席位的账号不再写入：群聊和私聊都走席位预设。已保存的 groupPreset 仍留在机器人数据里。
+ */
+export function groupPresetMap(started, seats) {
   const out = {}
   for (const account of started || []) {
+    if (seatForAccount(account, seats)) continue
     if (account.groupPreset) out[account.id] = account.groupPreset
   }
   return out
+}
+
+function routeTriple(row) {
+  return [clip(row?.preset, 80), clip(row?.provider, 80), clip(row?.model, 120)].join('\0')
+}
+
+/**
+ * 设置页读取机器人时，给还没有 seatId 的旧机器人补席位。
+ * 预设、服务商、模型都相同的席位直接复用；对不上就按机器人的名称和路由新建一个。
+ * 三项都空时不和别的空席位合并，避免几个未配置的机器人挤到同一个席位上。
+ */
+export function assignBotSeats(bots, seats) {
+  const pool = normalizeSeats(seats)
+  let changed = false
+  const next = (Array.isArray(bots) ? bots : []).map((bot) => {
+    if (!bot || typeof bot !== 'object') return bot
+    if (seatForAccount(bot, pool)) return bot
+    const triple = routeTriple(bot)
+    let hit = null
+    if (triple !== '\0\0') hit = pool.find((seat) => routeTriple(seat) === triple) || null
+    if (!hit) {
+      const merged = normalizeSeats([...pool, {
+        id: `tg-${bot.id}`,
+        name: bot.name || bot.id,
+        preset: bot.preset || '',
+        provider: bot.provider || '',
+        model: bot.model || '',
+        reasoningEffort: bot.reasoningEffort || '',
+        enabled: true,
+      }])
+      const added = merged.find((seat) => !pool.some((row) => row.id === seat.id))
+      if (!added) return bot
+      pool.splice(0, pool.length, ...merged)
+      hit = added
+    }
+    changed = true
+    return { ...bot, seatId: hit.id }
+  })
+  return { bots: next, seats: pool, changed }
 }
 
 /**

@@ -20,6 +20,8 @@ import {
   isPromptCandidate,
   estimateRequestTokens,
   effectiveThreshold,
+  contextWindowFromInfo,
+  roomContextPlan,
   IMAGE_TOKENS,
   streamSummary,
   SUMMARY_MAX_TOKENS,
@@ -88,12 +90,31 @@ test('estimateRequestTokens counts what buildPrompt sends: non-card tool JSON, p
   assert.ok(estimateHistoryTokens(messages, { userName: 'ExampleUser' }) > 2900)
 })
 
-test('effectiveThreshold: min(setting or 150k default, 75% of known context window)', () => {
+test('effectiveThreshold uses 90% of a known window and the setting only as fallback', () => {
   assert.equal(DEFAULT_TOKEN_THRESHOLD, 150000)
   assert.equal(effectiveThreshold(undefined, 0), 150000)
-  assert.equal(effectiveThreshold(150000, 128000), 96000)
-  assert.equal(effectiveThreshold(150000, 1000000), 150000)
-  assert.equal(effectiveThreshold(50000, 1000000), 50000)
+  assert.equal(effectiveThreshold(150000, 128000), 115200)
+  assert.equal(effectiveThreshold(150000, 1000000), 900000)
+  assert.equal(effectiveThreshold(50000, 1000000), 900000)
+})
+
+test('roomContextPlan uses the smallest known window among the seats it is given', () => {
+  const members = [
+    { id: 'big', name: 'Big', provider: 'a', model: 'm', enabled: true },
+    { id: 'small', name: 'Small', provider: 'b', model: 'n', enabled: true },
+    { id: 'off', name: 'Off', provider: 'c', model: 'o', enabled: false },
+    { id: 'blank', name: 'Blank', provider: '', model: '', enabled: true },
+  ]
+  const plan = roomContextPlan(members, { big: 1000000, small: 128000, off: 8000 }, 150000)
+  assert.equal(plan.window, 128000)
+  assert.equal(plan.threshold, 115200)
+  assert.equal(plan.source.id, 'small')
+  assert.equal(plan.fallback, false)
+  const none = roomContextPlan(members, {}, 150000)
+  assert.equal(none.fallback, true)
+  assert.equal(none.threshold, 150000)
+  assert.equal(contextWindowFromInfo({ context: { contextWindow: 128000 } }), 128000)
+  assert.equal(contextWindowFromInfo({ contextWindow: 64000 }), 64000)
 })
 
 test('compress uses the caller request estimate (requestTokens) against the given threshold', async () => {

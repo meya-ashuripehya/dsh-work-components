@@ -41,6 +41,7 @@ import {} from '@deepseek-ai/cordis';
 import { parseCommand } from '@deepseek-ai/dsh-commands';
 import { PersistenceUnavailableError, SessionNotFoundError } from './agent-manager.js';
 import { routesEqual } from './agent-router.js';
+import { keepManualSession } from './bind-support.js';
 import { sessionKey, } from './session-router.js';
 import { createUserMessage } from '@deepseek-ai/dsh-llm';
 import { toHarnessUserMessage, } from './message-converter.js';
@@ -617,7 +618,7 @@ export class ChannelHarnessBridge {
         // Check #1: fast-drop work already invalidated by /stop (spec §7).
         if (!this.isGenerationCurrent(key, generation))
             return;
-        const route = this.options.agentRouter.resolve({
+        let route = this.options.agentRouter.resolve({
             channelId: event.channel,
             accountId: event.accountId,
             conversationId: event.conversation.id,
@@ -707,13 +708,22 @@ export class ChannelHarnessBridge {
             if (!routesEqual(binding.route, route)) {
                 const presetChanged = (binding.route?.preset ?? null) !== (route?.preset ?? null);
                 if (presetChanged) {
-                    const archivedSessionId = binding.sessionId;
-                    this.traceInbound({ stage: 'creating', conversationId: event.conversation.id, preset: route?.preset ?? null });
-                    const fresh = await this.sessionFactory.create(this.conversationInput(event), route);
-                    binding = fresh.binding;
-                    agentRef = fresh.agentRef;
-                    await this.options.agentManager.retireSession(archivedSessionId);
-                    resolvedFromPresetSwitch = true;
+                    const kept = keepManualSession(binding, route);
+                    if (kept) {
+                        // Hand-picked session: keep its preset. Provider and model still follow the seat.
+                        binding = { ...kept, updatedAt: now };
+                        route = binding.route;
+                        await this.options.bindingStore.put(binding);
+                    }
+                    else {
+                        const archivedSessionId = binding.sessionId;
+                        this.traceInbound({ stage: 'creating', conversationId: event.conversation.id, preset: route?.preset ?? null });
+                        const fresh = await this.sessionFactory.create(this.conversationInput(event), route);
+                        binding = fresh.binding;
+                        agentRef = fresh.agentRef;
+                        await this.options.agentManager.retireSession(archivedSessionId);
+                        resolvedFromPresetSwitch = true;
+                    }
                 }
                 else {
                     binding = { ...binding, route, updatedAt: now };

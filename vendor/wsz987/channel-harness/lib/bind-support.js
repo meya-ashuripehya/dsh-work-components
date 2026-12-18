@@ -35,19 +35,64 @@ export async function confirmBindTarget(gateway, bindingStore, agent, sessionId)
     if (resolution.boundElsewhere) {
         throw new Error('target session is bound to another conversation; refused');
     }
-    if (resolution.conflict) {
-        throw new Error('target session preset conflicts with this conversation route; refused');
-    }
-    await bindingStore.put({
-        ...currentBinding,
+    // A hand-picked session may use a different preset than the seat. Keep that
+    // session and remember the divergence so a later seat-preset change does not
+    // mint a replacement. /new creates a fresh binding and drops this flag.
+    const against = currentBinding.manualAgainst ?? currentBinding.route?.preset;
+    await bindingStore.put(applyManualBind(currentBinding, {
         sessionId,
-        // Persisted composition wins, exactly like the official resume path: the
-        // next message resumes under the target's recorded preset.
-        route: resolution.preset
-            ? { ...currentBinding.route, preset: resolution.preset }
-            : currentBinding.route,
+        preset: resolution.preset,
+        against,
+    }));
+}
+/**
+ * Point a conversation at an existing session.
+ * When the session preset differs from `against` (the seat / current route preset),
+ * mark the binding manual and keep that session preset.
+ * Matching presets clear the manual flag so a later seat change can mint again.
+ */
+export function applyManualBind(binding, { sessionId, preset, against } = {}) {
+    const targetPreset = preset === undefined || preset === null ? '' : String(preset);
+    const anchor = against === undefined || against === null ? '' : String(against);
+    const manual = targetPreset !== anchor;
+    const next = {
+        ...binding,
+        ...(sessionId ? { sessionId } : {}),
+        route: { ...(binding?.route || {}) },
         updatedAt: Date.now(),
-    });
+    };
+    if (targetPreset) next.route.preset = targetPreset;
+    else delete next.route.preset;
+    if (manual) {
+        next.manualPreset = true;
+        next.manualAgainst = anchor;
+    }
+    else {
+        delete next.manualPreset;
+        delete next.manualAgainst;
+    }
+    return next;
+}
+/**
+ * A manually pinned chat keeps its session when the live seat preset drifts.
+ * Provider and model still follow the seat. Returns null when this is an ordinary
+ * binding, or when the preset did not change (the caller updates the route in place).
+ */
+export function keepManualSession(binding, route) {
+    if (!binding || binding.manualPreset !== true)
+        return null;
+    const presetChanged = (binding.route?.preset ?? null) !== (route?.preset ?? null);
+    if (!presetChanged)
+        return null;
+    const next = {
+        ...binding,
+        route: { ...(route || {}) },
+        manualPreset: true,
+        ...(binding.manualAgainst != null ? { manualAgainst: binding.manualAgainst } : {}),
+    };
+    if (binding.route?.preset) next.route.preset = binding.route.preset;
+    else delete next.route.preset;
+    return next;
 }
 async function requireCurrentBinding(bindingStore, agent) {
     const binding = await bindingStore.findBySessionId(String(agent.id));

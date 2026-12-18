@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Unify seat and channel settings and show model and preset names in Telegram, QQ and chatroom seat choices. Follow bound-seat route edits without rewriting legacy bot routes when listing settings.
+- Allow explicit cross-preset session binding through both settings and `/bind`, preserve empty preset choices, and match proactive Telegram sends against the manually bound session preset. Add channel routing and binding regression tests.
+- Read model context windows from the current DSH metadata and base chatroom compression on 90% of the smallest known enabled member window. Add local path selection and choice-based settings controls.
 - Add shared online card and board tables with browser seats, readiness and private hands.
 - Restyle the online table page with card-table layout, draw/play motion, pile stacks, hover and selection. Placement board games now select an intersection on the first click and place only after a second click on the same point.
 - Add public chat on the online card and board table. Lines show immediately, then coalesce into the owning DSH session; the AI can stay silent or reply on both the table and that session. Rapid chat is rate-limited and does not wake the model once per line or interrupt a game turn.

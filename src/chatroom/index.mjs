@@ -34,7 +34,8 @@ import { ProxyAgent, fetch as undiciFetch } from 'undici'
 import { dataDir } from '../tools.mjs'
 import { createDshCatalog, llmCatalogPayload, reasoningEfforts } from '../dsh-catalog.mjs'
 import { createStore, ChatroomError, pageMessages, historyLimit } from './store.mjs'
-import { createCompressor, DEFAULT_HISTORY_WINDOW, DEFAULT_TOKEN_THRESHOLD, summarizerConfigured } from './ctx-compress.mjs'
+import { createCompressor, DEFAULT_HISTORY_WINDOW, DEFAULT_TOKEN_THRESHOLD, contextWindowFromInfo, roomContextPlan, summarizerConfigured } from './ctx-compress.mjs'
+import { ownerMatches } from './tool-gate.mjs'
 import { listCards, binOf } from './card-bin.mjs'
 import { createModerator, isImageRejection, POLICY_PAUSE_MS } from './moderator.mjs'
 import { callSeat, callSeatWithWait } from './providers.mjs'
@@ -311,7 +312,7 @@ export function createChatroomFeature(ctx, getConfig, options = {}) {
   /** 群内 /bind [房间名]、/unbind：只认所有者；非所有者静默忽略。 */
   async function groupCommand({ cmd, arg, chatId, title, fromId }) {
     const cfg = roomConfig()
-    if (!cfg.ownerId || fromId !== cfg.ownerId) return { ignored: true }
+    if (!ownerMatches(fromId, cfg.ownerId)) return { ignored: true }
     const rooms = await store.listRooms()
     if (cmd === 'unbind') {
       const r = rooms.find((x) => (x.telegramChatIds || []).includes(chatId))
@@ -948,7 +949,7 @@ export function createChatroomFeature(ctx, getConfig, options = {}) {
   async function telegramInbound(roomId, items) {
     const first = items[0]
     const cfg = roomConfig()
-    const owner = !!cfg.ownerId && first.fromId === cfg.ownerId
+    const owner = ownerMatches(first.fromId, cfg.ownerId)
     const name = owner ? cfg.userName : first.fromName
     const text = items.map((i) => String(i.text || '').trim()).filter(Boolean).join('\n')
     const raw = items.flatMap((i) => (i.files || []).map((f) => ({ ...f, load: () => i.download(f.fileId, ATTACH_MAX_BYTES) })))
@@ -1193,7 +1194,7 @@ export function createChatroomFeature(ctx, getConfig, options = {}) {
     try {
       const llm = catalog.llm()
       const info = await (llm?.resolveModelInfo?.(seat.provider, seat.model) ?? llm?.resolveModel?.(seat.provider, seat.model))
-      v = Math.max(0, Math.floor(Number(info?.contextWindow) || 0))
+      v = contextWindowFromInfo(info)
     } catch { v = 0 }
     windowCache.set(key, { v, at: Date.now() })
     return v
@@ -1469,6 +1470,18 @@ export function createChatroomFeature(ctx, getConfig, options = {}) {
     try {
       if (req.method !== 'GET' && req.headers?.['sec-fetch-site'] === 'cross-site') { sendJson(res, 403, { ok: false, error: 'cross-site request refused' }); return true }
       if (sub === '/chatroom' && req.method === 'GET') { sendJson(res, 200, { ok: true, ...await overview() }); return true }
+      if (sub === '/chatroom/context-plans' && req.method === 'GET') {
+        const rooms = []
+        for (const room of await store.listRooms()) {
+          const cfg = await roomConfigFor(room.id)
+          const members = (cfg.seats || []).filter((seat) => seat?.provider && seat?.model)
+          const windows = {}
+          for (const seat of members) windows[seat.id] = await contextWindowOf(seat)
+          const plan = roomContextPlan(members, windows, cfg.contextTokenThreshold)
+          rooms.push({ roomId: room.id, title: room.title || room.id, source: plan.source, window: plan.window, threshold: plan.threshold, fallback: plan.fallback })
+        }
+        sendJson(res, 200, { ok: true, rooms }); return true
+      }
       if (sub === '/chatroom/catalog' && req.method === 'GET') {
         sendJson(res, 200, { ok: true, ...await llmCatalogPayload(catalog) }); return true
       }

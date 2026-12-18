@@ -7,12 +7,22 @@ import { OPEN_TOOLS, DENY_MESSAGE, isOwnerOnlyTool, isOpenTool } from '../channe
 
 export { OPEN_TOOLS, DENY_MESSAGE, isOwnerOnlyTool }
 
+/** 所有者可以是一个 ID，也可以是名单控件保存的多个 ID。 */
+export function ownerIdList(ownerId) {
+  return String(ownerId || '').split(/[\s,，]+/).map((s) => s.trim()).filter(Boolean)
+}
+
+export function ownerMatches(fromId, ownerId) {
+  const id = String(fromId || '').replace(/^tg:/, '')
+  return !!id && ownerIdList(ownerId).includes(id)
+}
+
 /** 触发本任务的用户消息是否来自所有者。 */
 export function isOwnerMessage(msg, ownerId) {
   if (!msg || msg.kind !== 'user') return false
   if (msg.source !== 'telegram') return true
   const id = String(msg.speaker?.id || '').replace(/^tg:/, '')
-  return msg.owner === true && !!ownerId && id === String(ownerId)
+  return msg.owner === true && ownerMatches(id, ownerId)
 }
 
 export const isOpen = (name) => isOpenTool(String(name || ''))

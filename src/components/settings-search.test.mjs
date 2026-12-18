@@ -125,6 +125,22 @@ test('real FEATURES list: Chinese / English queries and group filtering', () => 
   const res = h.mmSearchFilter(list, '多模态')
   for (const [g, has] of Object.entries(res.groups)) if (g !== '多模态') assert.equal(has, mm.some((id) => list.find((f) => f.id === id).group === g), `group ${g}`)
   assert.deepEqual(visible('qqq-无此组件-zzz'), [])
+  for (const id of ['seats', 'chatroom', 'telegram', 'qq', 'cross-session-memory', 'chatroom-heartbeat']) {
+    const row = list.find((f) => f.id === id)
+    assert.ok(row, id)
+    assert.equal(row.group, '席位与通道')
+    assert.notEqual(row.hidden, true)
+  }
+})
+
+test('settings controls prefer choices and a path button', () => {
+  for (const key of ['telegramOwnerId', 'telegramAllowFrom', 'telegramGroupIds', 'telegramAuthorizedIds', 'telegramProactiveSendAllowlist', 'qqOwnerOpenId', 'qqAllowFrom', 'qqGroupIds', 'qqAuthorizedIds', 'qqProactiveSendAllowlist', 'crossSessionOwnerTelegramIds', 'crossSessionOwnerQqOpenIds']) {
+    assert.match(src, new RegExp('key: "' + key + '", label: "[^"]+", type: "idlist"'))
+  }
+  assert.match(src, /key: "telegramChannelRoutes", label: "[^"]+", type: "channelpreset"/)
+  assert.match(src, /key: "qqChannelRoutes", label: "[^"]+", type: "channelpreset"/)
+  assert.match(src, /mm-btn", "选择"/)
+  assert.match(src, /\/settings\/pick-path/)
 })
 
 test('settings page wiring: placeholder, empty state, Esc clears, filtering only toggles a CSS class', () => {

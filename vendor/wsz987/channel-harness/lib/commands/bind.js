@@ -11,9 +11,8 @@
  *
  * Guard rails: a unique-prefix match is required (ambiguous prefixes list the
  * candidates and refuse), a target already bound to a DIFFERENT conversation
- * is refused (one conversation ↔ one session), and a persisted Agent preset
- * that conflicts with the conversation's route is refused — mirroring the
- * official resume semantics instead of producing a binding that cannot resume.
+ * is refused (one conversation ↔ one session). A different persisted Agent
+ * preset is retained: manual binding deliberately follows the chosen session.
  */
 import {} from '@deepseek-ai/dsh-commands';
 /** Minimum prefix length before a non-exact query is even considered. */
@@ -40,15 +39,10 @@ function describeResolution(resolution, query) {
     if (resolution.boundElsewhere) {
         return `会话 ${resolution.sessionId} 已绑定到其他对话，拒绝重绑（一个对话只对应一个会话）。`;
     }
-    if (resolution.conflict) {
-        return [
-            `会话 ${resolution.sessionId} 的 Agent 预设（${resolution.preset}）与本对话的路由预设冲突，`,
-            '重绑后将无法恢复，已拒绝执行。',
-        ].join(' ');
-    }
     return [
         `将把本对话绑定到会话 ${resolution.sessionId}：`,
         resolution.preset ? `- Agent 预设：${resolution.preset}` : '- Agent 预设：无（沿用默认）',
+        ...(resolution.conflict ? ['- 将保留目标会话自己的预设。'] : []),
         '- 这会替换当前对话的既有会话关联。',
         `确认无误请执行：/bind ${resolution.sessionId} confirm`,
     ].join('\n');
@@ -77,7 +71,7 @@ export function createBindCommand(deps) {
             if (resolution.kind !== 'resolved') {
                 return { kind: 'error', text: describeResolution(resolution, query) };
             }
-            if (resolution.boundElsewhere || resolution.conflict) {
+            if (resolution.boundElsewhere) {
                 return { kind: 'error', text: describeResolution(resolution, query) };
             }
             await deps.bind.confirm(invocation.agent, resolution.sessionId);

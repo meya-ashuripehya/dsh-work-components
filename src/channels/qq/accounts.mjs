@@ -20,21 +20,20 @@ export function routeFromSeat(seat) {
 }
 
 /**
- * QQ 账号 main 的默认路由：
- * 1) 席位提供 provider / model / reasoningEffort（单席位，不是多 AI 群聊名册）；
- * 2) qqPreset 是私聊预设，填写时覆盖席位上的 preset；留空则沿用席位预设或全局默认。
+ * QQ 账号 main 的默认路由。
+ * 选中的席位还在时，只用席位的预设、模型、推理强度，qqPreset 不再覆盖。
+ * 没选席位，或席位已不在池里时，仍用 qqPreset，避免旧配置突然换人。
  * @param {object} cfg
  * @param {any[]} [seats] 席位池（通常为 resolveSeats(cfg) / cfg.chatroomSeats）
  */
 export function accountRouteOf(cfg, seats) {
   const seatId = String(cfg?.qqSeatId || '').trim()
   const preset = String(cfg?.qqPreset || '').trim()
-  let route = null
   if (seatId) {
     const list = Array.isArray(seats) ? seats : []
     const hit = list.find((s) => String(s?.id || '').trim() === seatId)
-    if (hit) route = routeFromSeat(hit)
+    if (hit) return routeFromSeat(hit)
   }
-  if (preset) return { ...(route || {}), preset }
-  return route
+  if (preset) return { preset }
+  return null
 }

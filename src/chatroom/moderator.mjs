@@ -41,7 +41,7 @@ import { CARD_BIN_TOOLS, CARD_BIN_NAMES, SWEEP_CARDS_NAME, LIST_BIN_NAME, binOf,
 import { randomBytes } from 'node:crypto'
 import { isRepeatExempt } from './repeat-guard.mjs'
 import { isStreamDropFailure, hasStreamed } from './providers.mjs'
-import { estimateTokens, estimateRequestTokens, effectiveThreshold, IMAGE_TOKENS } from './ctx-compress.mjs'
+import { estimateTokens, estimateRequestTokens, roomContextPlan, IMAGE_TOKENS } from './ctx-compress.mjs'
 import { writeChatroomMemoryMessage, injectForChatroomSeat } from '../channels/cross-session-memory-write.mjs'
 
 const noopTg = { typing: () => () => {}, relay: async () => [] }
@@ -84,11 +84,12 @@ function wrapUpstream(e, text, code, extra = {}) {
  * 中转报错归一：冷却 / 额度类、网关笼统 Invalid request 400，以及估计远低于长上下文门槛时的「Extra usage is required for long context」→ UPSTREAM_UNAVAILABLE_TEXT。
  * 估计确实超过门槛时返回原错误并标记 longContext（调用方压缩后重试一次）。其他错误原样返回。
  */
-export function normalizeUpstreamError(e, { estimate = 0 } = {}) {
+export function normalizeUpstreamError(e, { estimate = 0, longLimit = 0 } = {}) {
   if (!e || typeof e !== 'object' || e.aborted || e.upstream) return e
   const s = String(e.message || '') + ' ' + String(e.code || '')
+  const limit = longLimit > 0 ? longLimit : LONG_CONTEXT_LIMIT * 0.9
   if (isLongContextError(e)) {
-    if (estimate >= LONG_CONTEXT_LIMIT * 0.9) { try { e.longContext = true; e.requestTokens = estimate } catch {} return e }
+    if (estimate >= limit) { try { e.longContext = true; e.requestTokens = estimate } catch {} return e }
     return wrapUpstream(e, UPSTREAM_UNAVAILABLE_TEXT, 'UPSTREAM_UNAVAILABLE')
   }
   if (isGatewayBogusInvalidRequest(e)) return wrapUpstream(e, UPSTREAM_UNAVAILABLE_TEXT, 'UPSTREAM_UNAVAILABLE')
@@ -241,6 +242,7 @@ export function truncationNote(seat, out, maxTokens) {
 export function createModerator({ store, getRoomConfig, resolvePersona = () => '', call, emit = () => {}, tg = noopTg, runCursor, toolkit = null, isVision = async () => false, onVisionRejected = () => {}, saveRoomControl = null, games = null, logCall = null, pendingDescriptions = null, presetNames = null, now = () => Date.now(), streamRetryMs = STREAM_DROP_RETRY_MS, ensureContext = null, compactContext = null, contextWindowOf = null, resolveMcInfo = null, onTableReply = null }) {
   /** 调试日志（只记元数据）；失败不影响聊天。 */
   const logStep = (x) => { try { void Promise.resolve(logCall?.(x)).catch(() => {}) } catch {} }
+  const roomLongLimits = new Map()
   /** 调用一次模型并记日志；截断丢工具时写一条只给所有者看的系统提示。 */
   // 传输层断开（见 providers.isStreamDropFailure）时整步重新请求一次：这一步的工具还没执行、正文还没写入，重试不会重复任何副作用；
   // 已流出的部分正文 / 思考只在界面的临时行里，重试前发一个 turn 事件让界面清掉这一行重新开始。
@@ -257,7 +259,7 @@ export function createModerator({ store, getRoomConfig, resolvePersona = () => '
         const maxRetry = gatewayBad ? GATEWAY_INVALID_RETRIES : STREAM_DROP_RETRIES
         const retry = attempt <= maxRetry && !req.signal?.aborted && (drop || gatewayBad)
         logStep({ roomId, seat, step, kind, images, toolsOffered: req.tools?.length || 0, maxTokens: req.maxTokens, error: e, ms: now() - t0, at: now(), attempt, retrying: retry })
-        if (!retry) throw normalizeUpstreamError(e, { estimate: estimateRequestTokens({ system: req.prompt?.system, messages: req.prompt?.messages, tools: req.tools }) })
+        if (!retry) throw normalizeUpstreamError(e, { estimate: estimateRequestTokens({ system: req.prompt?.system, messages: req.prompt?.messages, tools: req.tools }), longLimit: roomLongLimits.get(roomId) || 0 })
         if (hasStreamed(e?.partial)) { try { emit(roomId, { type: 'turn', seatId: seat?.id || '', name: seat?.name || '', model: seat?.model || '', retry: attempt }) } catch {} }
         await abortableDelay(gatewayBad ? GATEWAY_INVALID_RETRY_MS : streamRetryMs, req.signal)
         if (req.signal?.aborted) throw e
@@ -270,13 +272,21 @@ export function createModerator({ store, getRoomConfig, resolvePersona = () => '
   }
   /**
    * Before a member's request: estimate the real request (system/persona + room rules + tool schemas + built messages + summary)
-   * and auto-compress when it exceeds min(threshold, 75% of the model's context window). Returns true if the context was compacted.
+   * and auto-compress when it exceeds 90% of the smallest known window among this room's enabled members.
+   * Returns true if the context was compacted.
    */
   async function ensureForRequest(roomId, seat, cfg, req, signal) {
     if (typeof ensureContext !== 'function') return false
-    let cw = 0
-    if (typeof contextWindowOf === 'function') { try { cw = Number(await contextWindowOf(seat)) || 0 } catch { cw = 0 } }
-    const threshold = effectiveThreshold(cfg?.contextTokenThreshold, cw)
+    const members = (cfg?.seats || []).filter((row) => row && row.enabled !== false && row.provider && row.model)
+    const windows = {}
+    if (typeof contextWindowOf === 'function') {
+      for (const member of members) {
+        try { windows[member.id] = Number(await contextWindowOf(member)) || 0 } catch { windows[member.id] = 0 }
+      }
+    }
+    const plan = roomContextPlan(members, windows, cfg?.contextTokenThreshold)
+    if (plan.threshold > 0) roomLongLimits.set(roomId, plan.threshold)
+    const threshold = plan.threshold
     const requestTokens = estimateRequestTokens(req)
     if (requestTokens < threshold) return false
     let r

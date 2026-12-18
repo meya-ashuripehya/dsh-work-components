@@ -7,9 +7,9 @@ const seats = [
   { id: 'seat-qq', name: 'qq', preset: 'preset-qq', provider: 'deepseek-official', model: 'deepseek-v4-pro' },
 ]
 
-test('qqPreset overrides the seat preset and keeps seat model route', () => {
+test('a selected seat ignores qqPreset and keeps the seat route', () => {
   assert.deepEqual(accountRouteOf({ qqSeatId: 'seat-1', qqPreset: 'preset-selected' }, seats), {
-    preset: 'preset-selected',
+    preset: 'preset-original',
     provider: 'deepseek-official',
     model: 'deepseek-v4-pro',
     reasoningEffort: 'high',

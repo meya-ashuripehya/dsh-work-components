@@ -1,0 +1,173 @@
+diff --git a/lib/bind-support.js b/lib/bind-support.js
+index 6c4f371..ab6a3e0 100644
+--- a/lib/bind-support.js
++++ b/lib/bind-support.js
+@@ -35,19 +35,64 @@ export async function confirmBindTarget(gateway, bindingStore, agent, sessionId)
+     if (resolution.boundElsewhere) {
+         throw new Error('target session is bound to another conversation; refused');
+     }
+-    if (resolution.conflict) {
+-        throw new Error('target session preset conflicts with this conversation route; refused');
+-    }
+-    await bindingStore.put({
+-        ...currentBinding,
++    // A hand-picked session may use a different preset than the seat. Keep that
++    // session and remember the divergence so a later seat-preset change does not
++    // mint a replacement. /new creates a fresh binding and drops this flag.
++    const against = currentBinding.manualAgainst ?? currentBinding.route?.preset;
++    await bindingStore.put(applyManualBind(currentBinding, {
+         sessionId,
+-        // Persisted composition wins, exactly like the official resume path: the
+-        // next message resumes under the target's recorded preset.
+-        route: resolution.preset
+-            ? { ...currentBinding.route, preset: resolution.preset }
+-            : currentBinding.route,
++        preset: resolution.preset,
++        against,
++    }));
++}
++/**
++ * Point a conversation at an existing session.
++ * When the session preset differs from `against` (the seat / current route preset),
++ * mark the binding manual and keep that session preset.
++ * Matching presets clear the manual flag so a later seat change can mint again.
++ */
++export function applyManualBind(binding, { sessionId, preset, against } = {}) {
++    const targetPreset = preset === undefined || preset === null ? '' : String(preset);
++    const anchor = against === undefined || against === null ? '' : String(against);
++    const manual = targetPreset !== anchor;
++    const next = {
++        ...binding,
++        ...(sessionId ? { sessionId } : {}),
++        route: { ...(binding?.route || {}) },
+         updatedAt: Date.now(),
+-    });
++    };
++    if (targetPreset) next.route.preset = targetPreset;
++    else delete next.route.preset;
++    if (manual) {
++        next.manualPreset = true;
++        next.manualAgainst = anchor;
++    }
++    else {
++        delete next.manualPreset;
++        delete next.manualAgainst;
++    }
++    return next;
++}
++/**
++ * A manually pinned chat keeps its session when the live seat preset drifts.
++ * Provider and model still follow the seat. Returns null when this is an ordinary
++ * binding, or when the preset did not change (the caller updates the route in place).
++ */
++export function keepManualSession(binding, route) {
++    if (!binding || binding.manualPreset !== true)
++        return null;
++    const presetChanged = (binding.route?.preset ?? null) !== (route?.preset ?? null);
++    if (!presetChanged)
++        return null;
++    const next = {
++        ...binding,
++        route: { ...(route || {}) },
++        manualPreset: true,
++        ...(binding.manualAgainst != null ? { manualAgainst: binding.manualAgainst } : {}),
++    };
++    if (binding.route?.preset) next.route.preset = binding.route.preset;
++    else delete next.route.preset;
++    return next;
+ }
+ async function requireCurrentBinding(bindingStore, agent) {
+     const binding = await bindingStore.findBySessionId(String(agent.id));
+diff --git a/lib/bridge.js b/lib/bridge.js
+index 85575b7..0328281 100644
+--- a/lib/bridge.js
++++ b/lib/bridge.js
+@@ -41,6 +41,7 @@ import {} from '@deepseek-ai/cordis';
+ import { parseCommand } from '@deepseek-ai/dsh-commands';
+ import { PersistenceUnavailableError, SessionNotFoundError } from './agent-manager.js';
+ import { routesEqual } from './agent-router.js';
++import { keepManualSession } from './bind-support.js';
+ import { sessionKey, } from './session-router.js';
+ import { createUserMessage } from '@deepseek-ai/dsh-llm';
+ import { toHarnessUserMessage, } from './message-converter.js';
+@@ -617,7 +618,7 @@ export class ChannelHarnessBridge {
+         // Check #1: fast-drop work already invalidated by /stop (spec §7).
+         if (!this.isGenerationCurrent(key, generation))
+             return;
+-        const route = this.options.agentRouter.resolve({
++        let route = this.options.agentRouter.resolve({
+             channelId: event.channel,
+             accountId: event.accountId,
+             conversationId: event.conversation.id,
+@@ -707,13 +708,22 @@ export class ChannelHarnessBridge {
+             if (!routesEqual(binding.route, route)) {
+                 const presetChanged = (binding.route?.preset ?? null) !== (route?.preset ?? null);
+                 if (presetChanged) {
+-                    const archivedSessionId = binding.sessionId;
+-                    this.traceInbound({ stage: 'creating', conversationId: event.conversation.id, preset: route?.preset ?? null });
+-                    const fresh = await this.sessionFactory.create(this.conversationInput(event), route);
+-                    binding = fresh.binding;
+-                    agentRef = fresh.agentRef;
+-                    await this.options.agentManager.retireSession(archivedSessionId);
+-                    resolvedFromPresetSwitch = true;
++                    const kept = keepManualSession(binding, route);
++                    if (kept) {
++                        // Hand-picked session: keep its preset. Provider and model still follow the seat.
++                        binding = { ...kept, updatedAt: now };
++                        route = binding.route;
++                        await this.options.bindingStore.put(binding);
++                    }
++                    else {
++                        const archivedSessionId = binding.sessionId;
++                        this.traceInbound({ stage: 'creating', conversationId: event.conversation.id, preset: route?.preset ?? null });
++                        const fresh = await this.sessionFactory.create(this.conversationInput(event), route);
++                        binding = fresh.binding;
++                        agentRef = fresh.agentRef;
++                        await this.options.agentManager.retireSession(archivedSessionId);
++                        resolvedFromPresetSwitch = true;
++                    }
+                 }
+                 else {
+                     binding = { ...binding, route, updatedAt: now };
+diff --git a/lib/commands/bind.js b/lib/commands/bind.js
+index 3d7cc7e..6dad789 100644
+--- a/lib/commands/bind.js
++++ b/lib/commands/bind.js
+@@ -11,9 +11,8 @@
+  *
+  * Guard rails: a unique-prefix match is required (ambiguous prefixes list the
+  * candidates and refuse), a target already bound to a DIFFERENT conversation
+- * is refused (one conversation ↔ one session), and a persisted Agent preset
+- * that conflicts with the conversation's route is refused — mirroring the
+- * official resume semantics instead of producing a binding that cannot resume.
++ * is refused (one conversation ↔ one session). A different persisted Agent
++ * preset is retained: manual binding deliberately follows the chosen session.
+  */
+ import {} from '@deepseek-ai/dsh-commands';
+ /** Minimum prefix length before a non-exact query is even considered. */
+@@ -40,15 +39,10 @@ function describeResolution(resolution, query) {
+     if (resolution.boundElsewhere) {
+         return `会话 ${resolution.sessionId} 已绑定到其他对话，拒绝重绑（一个对话只对应一个会话）。`;
+     }
+-    if (resolution.conflict) {
+-        return [
+-            `会话 ${resolution.sessionId} 的 Agent 预设（${resolution.preset}）与本对话的路由预设冲突，`,
+-            '重绑后将无法恢复，已拒绝执行。',
+-        ].join(' ');
+-    }
+     return [
+         `将把本对话绑定到会话 ${resolution.sessionId}：`,
+         resolution.preset ? `- Agent 预设：${resolution.preset}` : '- Agent 预设：无（沿用默认）',
++        ...(resolution.conflict ? ['- 将保留目标会话自己的预设。'] : []),
+         '- 这会替换当前对话的既有会话关联。',
+         `确认无误请执行：/bind ${resolution.sessionId} confirm`,
+     ].join('\n');
+@@ -77,7 +71,7 @@ export function createBindCommand(deps) {
+             if (resolution.kind !== 'resolved') {
+                 return { kind: 'error', text: describeResolution(resolution, query) };
+             }
+-            if (resolution.boundElsewhere || resolution.conflict) {
++            if (resolution.boundElsewhere) {
+                 return { kind: 'error', text: describeResolution(resolution, query) };
+             }
+             await deps.bind.confirm(invocation.agent, resolution.sessionId);
