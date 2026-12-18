@@ -13,6 +13,12 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const problems = []
 
 try {
+  execFileSync(process.execPath, ['--test', join(root, 'src/channels/seat-routing.test.mjs'), join(root, 'src/channels/manual-bind.test.mjs')], { stdio: 'pipe' })
+} catch (error) {
+  problems.push('channel seat routing / manual bind failed:\n' + String(error.stdout || error.stderr || error.message))
+}
+
+try {
   execFileSync(process.execPath, ['--test', join(root, 'src', 'online', 'online.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('online tables failed:\n' + String(error.stdout || error.stderr || error.message))
@@ -78,11 +84,11 @@ if (existsSync(join(root, 'lib', 'channel-telegram.mjs'))) {
     if (legacy.has(key)) continue
     if (!client.includes(`key: "${key}"`)) problems.push(`lib/client.js lacks INPUT_FIELDS entry ${key}`)
   }
-  if (!client.includes('group: "通道"')) problems.push('lib/client.js lacks the 通道 group')
+  if (!client.includes('group: "席位与通道"')) problems.push('lib/client.js lacks the 席位与通道 group')
   for (const key of ['telegramProactiveSendEnabled', 'telegramProactiveSendAllowlist', 'qqProactiveSendEnabled', 'qqProactiveSendAllowlist']) {
     if (!client.includes(`key: "${key}"`)) problems.push(`lib/client.js lacks INPUT_FIELDS entry ${key}`)
   }
-  if (!client.includes('key: "qqPreset", label: "私聊预设", type: "dshpreset"')) problems.push('lib/client.js QQ 私聊预设 must be a DSH preset dropdown')
+  if (!client.includes('key: "qqPreset", label: "未选席位时的预设", type: "dshpreset"')) problems.push('lib/client.js QQ 未选席位预设 must be a DSH preset dropdown')
   if (/key: "qqPreset"[^\n]*type: "text"/.test(client)) problems.push('lib/client.js QQ 私聊预设 must not be a text field')
   if (!client.includes('panel: "qq-ai"') || !client.includes('buildChannelBindingsPanel(host, "qq", "main")')) problems.push('lib/client.js QQ 绑定会话 must sit in the AI section with the shared session dropdown')
 }
@@ -101,7 +107,7 @@ try {
   problems.push('src/channels/qq/owner-gate.test.mjs failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 20).join('\n'))
 }
 
-// QQ 私聊预设覆盖席位上的 preset，席位仍提供模型和供应商。
+// QQ 选了席位就用席位预设；没选席位时才回退 qqPreset。
 try {
   execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'qq', 'accounts.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
@@ -365,7 +371,7 @@ try {
   const { CHATROOM_KEYS } = await import(new URL('../src/chatroom/seats.mjs', import.meta.url).href)
   const client = readFileSync(join(root, 'lib', 'client.js'), 'utf8')
   for (const key of CHATROOM_KEYS) if (!client.includes(`key: "${key}"`)) problems.push(`lib/client.js lacks INPUT_FIELDS entry ${key}`)
-  if (!client.includes('id: "seats", group: "通用", title: "席位管理"')) problems.push('lib/client.js lacks 通用 › 席位管理 feature')
+  if (!client.includes('id: "seats", group: "席位与通道", title: "席位管理"')) problems.push('lib/client.js lacks 席位与通道 › 席位管理 feature')
   if (!client.includes('function buildSeatsPanel(') || !client.includes('从席位池添加')) problems.push('lib/client.js lacks 席位管理 panel / 聊天室从席位池挑选')
   if (!client.includes('key: "memory", label: "跨会话记忆"') || !client.includes('crossSessionMemoryEnabled: s.crossSessionMemoryEnabled === true')) problems.push('lib/client.js lacks seat-level 跨会话记忆 flag')
   if (!client.includes('type: "seatmain"') || !client.includes('请选择主答成员')) problems.push('lib/client.js lacks 主答 seatmain picker')

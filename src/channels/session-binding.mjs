@@ -1,5 +1,6 @@
 /** Local-only control plane for channel conversation → DSH session bindings. */
 import { homedir } from 'node:os'
+import { applyManualBind } from '../../vendor/wsz987/channel-harness/lib/bind-support.js'
 import { join } from 'node:path'
 import { mkdir, readFile, rename, writeFile, readdir } from 'node:fs/promises'
 
@@ -38,8 +39,8 @@ export async function listSessionChoices({ includeArchived = false } = {}) {
   return out.sort((a, b) => b.lastPromptAt - a.lastPromptAt || a.title.localeCompare(b.title))
 }
 
-/** Repoint an already-known external conversation. It mirrors /bind's safety rules. */
-export async function rebindChannelConversation({ key, sessionId }) {
+/** Repoint an already-known external conversation. A different preset is allowed and kept. */
+export async function rebindChannelConversation({ key, sessionId, seatPresetOf }) {
   key = text(key); sessionId = text(sessionId)
   if (!key || !sessionId) throw Object.assign(new Error('需要会话绑定键和 DSH 会话 ID'), { status: 400 })
   const choices = await listSessionChoices({ includeArchived: true })
@@ -52,7 +53,10 @@ export async function rebindChannelConversation({ key, sessionId }) {
     if (!current || typeof current !== 'object') throw Object.assign(new Error('外部聊天绑定不存在；请先向该机器人发送一条消息'), { status: 404 })
     const elsewhere = Object.entries(all).find(([otherKey, b]) => otherKey !== key && b?.sessionId === sessionId)
     if (elsewhere) throw Object.assign(new Error('目标 DSH 会话已绑定到另一条外部聊天，已拒绝重复绑定'), { status: 409 })
-    const next = { ...current, sessionId, updatedAt: Date.now() }
+    let seatPreset
+    try { seatPreset = typeof seatPresetOf === 'function' ? seatPresetOf(current) : undefined } catch { /* use saved anchor */ }
+    const against = seatPreset ?? current.manualAgainst ?? current.route?.preset
+    const next = applyManualBind(current, { sessionId, preset: target.preset, against })
     all[key] = next
     await mkdir(join(home(), 'dsh-channels'), { recursive: true })
     const tmp = file + '.' + process.pid + '.' + Date.now() + '.tmp'

@@ -66,7 +66,7 @@ export function chatroomSchemaShape(z) {
     chatroomGameAiStreak: z.natural().min(0).max(10000).default(60).description('同一局棋牌中，连续由 AI 行动达到该步数时自动暂停，界面与绑定群提示后，所有者回复「继续」恢复。回复「停止」立即暂停且不结束对局。0 表示不限制。默认 60。对局行动不占用讨论回合。'),
     chatroomAutoRounds: z.natural().min(1).max(10).default(1).description('（旧版设置，已由回合预算取代。）'),
     chatroomMaxHistory: z.natural().min(0).max(200).default(24).description('提示词中保留的最近可见消息条数（滚动摘要窗口）。压缩后更早的消息对 AI 隐藏但仍在界面与磁盘中。0 为不限制窗口（仍可按 token 阈值压缩）。默认 24。'),
-    chatroomContextTokenThreshold: z.natural().min(10000).max(2000000).default(150000).description('估计某成员本次请求（系统提示、房间规则、工具定义与消息）达到该 token 数时自动滚动摘要；模型上下文窗口已知时取其 75% 与该值中的较小者。中文约每字 1 token，其他文字约 4 字符 1 token。默认 150000。未选择摘要模型时不自动压缩。'),
+    chatroomContextTokenThreshold: z.natural().min(10000).max(2000000).default(150000).description('读不到任何已启用成员的模型窗口时，用这个 token 数作为自动压缩回退。能读到窗口时，按当前房间已启用成员里最小的上下文窗口的 90% 压缩，不再使用这里的数字。默认 150000。未选择摘要模型时不自动压缩。'),
     chatroomSummarizerProvider: z.string().default('').description('滚动摘要所用的独立小模型：DSH 服务商编号（在设置页从已配置密钥的服务商中选择）。留空则不启用自动压缩。密钥由 DSH 凭据保管。'),
     chatroomSummarizerModel: z.string().default('').description('滚动摘要所用模型 id。须与上方服务商一并填写。'),
     chatroomMaxOutputTokens: z.natural().min(0).max(32000).default(0).description('每次发言的最大输出 token 数。0 或不填表示不设上限（不向服务商发送 maxTokens，仅受该模型自身输出上限约束）。设置正数时，提供工具的步骤至少按 4096 计，避免工具调用因截断被丢弃。'),

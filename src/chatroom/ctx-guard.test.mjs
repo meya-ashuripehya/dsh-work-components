@@ -145,19 +145,19 @@ test('tool loop: still over the cap after shortening → wrap-up message, no mor
   } finally { await f.done() }
 })
 
-test('per-request context check: rules + schemas + messages estimated; threshold = min(setting, 75% of window)', async () => {
+test('per-request context check uses 90% of the room minimum window', async () => {
   const seen = []
   const call = async () => ({ usage: {}, toolCalls: [], text: '嗯' })
   const f = await setup({
     call,
-    cfgExtra: { rules: '规'.repeat(80000), contextTokenThreshold: 150000 },
+    cfgExtra: { rules: '规'.repeat(100000), contextTokenThreshold: 150000 },
     modExtra: { ensureContext: async (_id, o) => { seen.push(o); return { ok: true, skipped: true } }, contextWindowOf: async () => 100000 },
   })
   try {
     await f.post()
     assert.equal(seen.length, 1)
-    assert.equal(seen[0].threshold, 75000)
-    assert.ok(seen[0].requestTokens >= 80000, String(seen[0].requestTokens))
+    assert.equal(seen[0].threshold, 90000)
+    assert.ok(seen[0].requestTokens >= 90000, String(seen[0].requestTokens))
   } finally { await f.done() }
 })
 

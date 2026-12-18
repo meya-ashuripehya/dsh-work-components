@@ -14,7 +14,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createBotClient } from '../../chatroom/telegram-bots.mjs'
 import {
-  TELEGRAM_BOTS_KEY, channelTokenRefs, ingestSeat, normalizeBots, prepareStartedAccounts, resolveChannelAccounts,
+  TELEGRAM_BOTS_KEY, accountRouteMap, groupPresetMap, channelTokenRefs, ingestSeat, normalizeBots, prepareStartedAccounts, resolveChannelAccounts,
 } from './accounts.mjs'
 import { excludeBoundChatIds } from './group-route.mjs'
 import { releaseAll } from '../../telegram/polling-owners.mjs'
@@ -71,7 +71,7 @@ export function telegramSchemaShape(z) {
     telegramGroupSenderPolicy: z.union(['open', 'allowlist']).default('open').description('允许的群里谁可以触发：所有成员，或仅所有者与私聊白名单。'),
     telegramPreset: z.string().default('').description('兼容别名：账号 main 的私聊预设。请在机器人列表里修改；保存机器人时会写回这里。'),
     telegramGroupPreset: z.string().default('').description('兼容别名：账号 main 的群聊预设。请在机器人列表里修改；保存机器人时会写回这里。'),
-    telegramBots: z.array(z.any()).default([]).description('全部 Telegram 机器人（含 id 为 main 的一行）：{ id, name, tokenRef, preset, groupPreset, enabled, provider, model, reasoningEffort }。令牌在宿主凭据里，每个机器人有自己的 DSH 会话。'),
+    telegramBots: z.array(z.any()).default([]).description('全部 Telegram 机器人（含 id 为 main 的一行）：{ id, name, tokenRef, seatId, preset, groupPreset, enabled, provider, model, reasoningEffort }。有 seatId 时私聊和群聊都用该席位的预设、模型与推理强度；groupPreset 仍保存但不再参与路由。令牌在宿主凭据里。'),
     telegramAuthorizedIds: z.string().default('').description('授权用户 ID：只有这些 Telegram 用户触发的回合可以使用会更改电脑的工具。留空时使用所有者用户 ID；两者都空时任何人都不能使用。'),
     telegramProactiveSendEnabled: z.boolean().default(false).description('启用主动发送工具 telegram_proactive_send（默认关闭）。可发文本，或按 mm_send_file 的方式发一个本地文件。仅当当前会话预设等于某个已启用机器人的私聊预设或群预设时，该会话才能看到此工具。'),
     telegramProactiveSendAllowlist: z.string().default('').description('允许主动发送的用户 ID 或群 ID，逗号、空格或换行分隔。不在名单中的目标一律拒绝。与私聊白名单、群 ID、授权用户无关。发送账号由已有会话绑定决定：同一目标绑了多个账号时，选用与当前会话预设相符的账号（群目标优先群预设）；没有绑定、没有相符账号或仍有多个时拒绝，不会改用 main。'),
@@ -257,6 +257,7 @@ export function createTelegramChannel(ctx, getConfig, options = {}) {
       s.conflictLine = null
       s.handle = rt.startTelegram(ctx, {
         accounts: prepared.started,
+        seats: Array.isArray(cfg.chatroomSeats) ? cfg.chatroomSeats : [],
         skipped: prepared.skipped,
         preset: cfg.telegramPreset,
         proxy: cfg.telegramProxy,
@@ -302,7 +303,9 @@ export function createTelegramChannel(ctx, getConfig, options = {}) {
     if (disposed) return
     const cfg = getConfig()
     const bound = await boundChats()
-    const key = JSON.stringify([s.tokenRev, ...TELEGRAM_KEYS.map((k) => cfg[k]), cfg[TELEGRAM_BOTS_KEY], bound])
+    const accounts = resolveChannelAccounts(cfg)
+    const key = JSON.stringify([s.tokenRev, ...TELEGRAM_KEYS.map((k) => cfg[k]), cfg[TELEGRAM_BOTS_KEY], bound,
+      accountRouteMap(accounts, cfg.chatroomSeats), groupPresetMap(accounts, cfg.chatroomSeats)])
     if (key === s.key) return
     s.key = key
     const gen = ++s.gen
@@ -416,26 +419,34 @@ export function createTelegramChannel(ctx, getConfig, options = {}) {
     },
 
     async listBots() {
+      // Listing is read-only. Binding a legacy bot to a seat is an explicit edit:
+      // doing it here would silently replace its separate group preset.
       const cfg = getConfig()
       const tokens = await tokensByRef(cfg)
       let snap = null
       try { snap = await s.handle?.snapshot?.() } catch { snap = null }
       const live = new Map((snap?.bots || []).map((b) => [b.id, b]))
-      return resolveChannelAccounts(cfg).map((a) => ({
-        id: a.id,
-        name: a.name,
-        preset: a.preset,
-        groupPreset: a.groupPreset,
-        provider: a.provider || '',
-        model: a.model || '',
-        reasoningEffort: a.reasoningEffort || '',
-        enabled: a.enabled !== false,
-        tokenRef: a.tokenRef,
-        builtin: !!a.builtin,
-        hasToken: !!tokens[a.tokenRef],
-        username: live.get(a.id)?.username || '',
-        conflict: !!live.get(a.id)?.conflict,
-      }))
+      const seats = Array.isArray(cfg.chatroomSeats) ? cfg.chatroomSeats : []
+      return resolveChannelAccounts(cfg).map((a) => {
+        const seat = seats.find((row) => row && String(row.id || '') === a.seatId)
+        return {
+          id: a.id,
+          name: a.name,
+          seatId: a.seatId || '',
+          seatName: seat?.name || '',
+          preset: a.preset,
+          groupPreset: a.groupPreset,
+          provider: a.provider || '',
+          model: a.model || '',
+          reasoningEffort: a.reasoningEffort || '',
+          enabled: a.enabled !== false,
+          tokenRef: a.tokenRef,
+          builtin: !!a.builtin,
+          hasToken: !!tokens[a.tokenRef],
+          username: live.get(a.id)?.username || '',
+          conflict: !!live.get(a.id)?.conflict,
+        }
+      })
     },
 
     /**

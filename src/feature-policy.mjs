@@ -1,11 +1,9 @@
-// Hidden feature cards are opt-in. Seats are a passive configuration editor,
-// with an empty default pool and no independent background enable switch.
+// Hidden feature cards stay off the settings list. Seats and the chatroom are visible;
+// their enable switches still default off until someone turns them on.
 export const HIDDEN_FEATURES = Object.freeze({
   'gamebot-minecraft': 'gamebot-minecraftEnabled',
   'gamebot-civilization': 'gamebot-civilizationEnabled',
-  chatroom: 'chatroomEnabled',
   immersive: 'immersiveEnabled',
-  seats: null,
 })
 
 export function withHiddenFeatureDefaults(value) {

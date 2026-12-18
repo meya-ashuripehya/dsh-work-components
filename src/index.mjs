@@ -1,3 +1,5 @@
+import { loadBindings as loadChannelBindings } from './channels/cross-session-memory.mjs'
+import { handleDownloadProxy, handlePathPick } from './settings/path-pick.mjs'
 import { createOnlineFeature } from './online/server.mjs'
 import { bindTableChat, deliverSessionChat, publishAiChat } from './online/chat.mjs'
 /**
@@ -65,7 +67,7 @@ import { roomConflictMessage } from './channels/telegram/group-conflict.mjs'
 import { createTelegramChannel, telegramSchemaShape, TELEGRAM_BOTS_KEY } from './channels/telegram/index.mjs'
 import { createQQChannel, qqSchemaShape } from './channels/qq/index.mjs'
 import { accountRouteOf as qqAccountRouteOf } from './channels/qq/accounts.mjs'
-import { aliasPatchFromBots, migrateTelegramBots, resolveChannelAccounts, syncAliasesIntoBots } from './channels/telegram/accounts.mjs'
+import { accountRouteOf as tgAccountRouteOf, aliasPatchFromBots, migrateTelegramBots, resolveChannelAccounts, syncAliasesIntoBots } from './channels/telegram/accounts.mjs'
 import { classifyPreview, loadLocalFile, mmFileBlock, registerFilePreview, streamFilePreview, textPreview } from './channels/telegram/files.mjs'
 import { extractContentPreview } from './channels/telegram/office-preview.mjs'
 import { createMapFeature } from './map/index.mjs'
@@ -676,6 +678,16 @@ function sendAsset(res, reqPath) {
   createReadStream(full).pipe(res)
 }
 
+function seatPresetFor(cfg, binding) {
+  const seats = Array.isArray(cfg?.chatroomSeats) ? cfg.chatroomSeats : []
+  if (binding?.channelId === 'qq') return qqAccountRouteOf(cfg, seats)?.preset || ''
+  if (binding?.channelId === 'telegram') {
+    const bot = resolveChannelAccounts(cfg).find((row) => row.id === binding.accountId)
+    return tgAccountRouteOf(bot, seats)?.preset || ''
+  }
+  return ''
+}
+
 export function apply(ctx, config) {
   const toolOwnership = trackPluginTools(ctx)
   // ── 旧版本写在包目录里的状态 → 数据目录（每项只做一次；不记录任何值）──
@@ -692,12 +704,16 @@ export function apply(ctx, config) {
   let filePersist = false
   const components = createComponentManager(ctx, () => current)
   // 「通道」分组：Telegram（默认关闭；启用后才动态加载 lib/channel-telegram.mjs）。
-  const telegramSave = { bots: null, allowFrom: null }
+  const telegramSave = { bots: null, seats: null, allowFrom: null }
   const late = { boundChatIds: async () => [], chatroomSync: async () => {} }
   const telegram = createTelegramChannel(ctx, () => current, {
     persistBots: (bots) => {
       if (!telegramSave.bots) throw Object.assign(new Error('当前环境无法保存设置'), { status: 501 })
       return telegramSave.bots(bots)
+    },
+    persistSeats: (seats) => {
+      if (!telegramSave.seats) throw Object.assign(new Error('当前环境无法保存设置'), { status: 501 })
+      return telegramSave.seats(seats)
     },
     boundChatIds: () => late.boundChatIds(),
     // 未授权私聊名单（设置页「授权 / 忽略」）；授权写入「允许的其他用户 ID」。
@@ -876,6 +892,7 @@ export function apply(ctx, config) {
     await chatroom.sync()
   }
   telegramSave.bots = (bots) => applyPatch({ [TELEGRAM_BOTS_KEY]: bots, ...aliasPatchFromBots(bots) })
+  telegramSave.seats = (seats) => applyPatch({ [CHATROOM_SEATS_KEY]: seats })
   telegramSave.allowFrom = (raw) => applyPatch({ telegramAllowFrom: String(raw ?? '') })
 
   // 「通道」分组：QQ（默认关闭；启用后才动态加载 lib/channel-qq.mjs）。
@@ -902,6 +919,7 @@ export function apply(ctx, config) {
   // 主动发送：按会话预设挂工具，白名单在调用时读取。不放进通道重启键，改白名单不必重连。
   proactiveSend = createProactiveSendFeature(ctx, () => current, {
     ownTool: toolOwnership.own,
+    loadBindings: () => loadChannelBindings(),
     sendTelegram: (payload) => telegram.sendProactive(payload),
     sendQq: (payload) => qq.sendProactive(payload),
   })
@@ -1279,7 +1297,11 @@ export function apply(ctx, config) {
             await Promise.all([telegram.pauseBindings(), qq.pauseBindings()])
             let result
             try {
-              result = await rebindChannelConversation({ key: body.key, sessionId: body.sessionId })
+              result = await rebindChannelConversation({
+                key: body.key,
+                sessionId: body.sessionId,
+                seatPresetOf: (binding) => seatPresetFor(current, binding),
+              })
             } finally {
               await Promise.all([telegram.refreshBindings(), qq.refreshBindings()])
             }
@@ -1322,6 +1344,14 @@ export function apply(ctx, config) {
           if (sub.startsWith('/session')) {
             const handled = await handleSessionApi(ctx, sessionControls.circuit, req, res, sub, { sendJson, readBody, getConfig: () => current, sampling: sessionControls.sampling })
             if (handled !== false) return
+          }
+          if (sub === '/settings/pick-path' && req.method === 'POST') {
+            await handlePathPick(req, res, { sendJson, readBody })
+            return
+          }
+          if (sub === '/settings/download-proxy') {
+            handleDownloadProxy(req, res, { sendJson })
+            return
           }
           return sendJson(res, 404, { ok: false, error: 'not found' })
         } catch (error) {

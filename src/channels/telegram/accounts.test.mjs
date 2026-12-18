@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  MAIN_ACCOUNT, accountRouteLines, accountRouteMap, aliasPatchFromBots, botTokenRef, channelTokenRefs,
+  MAIN_ACCOUNT, accountRouteLines, accountRouteMap, accountRouteOf, aliasPatchFromBots, assignBotSeats, botTokenRef, channelTokenRefs,
   groupPresetMap, migrateTelegramBots, normalizeBots, normalizeExtraBots, pollingRestartKey,
   prepareStartedAccounts, resolveChannelAccounts, sameAccount, syncAliasesIntoBots,
 } from './accounts.mjs'
@@ -24,7 +24,7 @@ test('extra bots keep a stable account id and their own credential ref', () => {
   assert.deepEqual(bots, [{
     id: 'claude', name: 'Claude', tokenRef: 'TELEGRAM_BOT_CLAUDE_TOKEN',
     preset: 'sonnet', groupPreset: 'haiku', enabled: true, builtin: false,
-    provider: '', model: '', reasoningEffort: '',
+    provider: '', model: '', reasoningEffort: '', seatId: '',
   }])
   assert.equal(botTokenRef('claude'), 'TELEGRAM_BOT_CLAUDE_TOKEN')
 })
@@ -63,6 +63,36 @@ test('prepare drops missing, disabled, and duplicate tokens', () => {
   assert.deepEqual(skipped.map((s) => s.reason), ['未保存令牌', '未启用', '与「claude」使用了同一个令牌'])
   assert.equal(accountRouteLines(started), 'claude:sonnet')
   assert.deepEqual(groupPresetMap([{ id: 'main', groupPreset: 'g1' }, { id: 'claude', groupPreset: '' }]), { main: 'g1' })
+})
+
+test('a bound seat supplies preset, model and effort for both private and group chats', () => {
+  const seats = [{ id: 'grok', preset: 'seat-preset', provider: 'xai', model: 'grok-4', reasoningEffort: 'high' }]
+  const bot = { id: 'main', seatId: 'grok', preset: 'old', groupPreset: 'room', provider: 'oldp', model: 'oldm', reasoningEffort: 'low' }
+  assert.deepEqual(accountRouteOf(bot, seats), { preset: 'seat-preset', provider: 'xai', model: 'grok-4', reasoningEffort: 'high' })
+  assert.deepEqual(groupPresetMap([bot], seats), {})
+  assert.deepEqual(accountRouteOf({ id: 'main', preset: 'old', provider: 'p', model: 'm' }, seats), { preset: 'old', provider: 'p', model: 'm' })
+})
+
+test('bots without a seat match an existing seat or get a new one', () => {
+  const seats = [{ id: 'grok', name: 'Grok', preset: 'g', provider: 'xai', model: 'grok-4', reasoningEffort: 'high', enabled: true }]
+  const matched = assignBotSeats([
+    { id: 'main', name: 'Grok', preset: 'g', provider: 'xai', model: 'grok-4', reasoningEffort: 'low', enabled: true },
+  ], seats)
+  assert.equal(matched.changed, true)
+  assert.equal(matched.bots[0].seatId, 'grok')
+  assert.equal(matched.seats.length, 1)
+  const created = assignBotSeats([
+    { id: 'claude', name: 'Claude', preset: 'sonnet', provider: 'anthropic', model: 'claude', reasoningEffort: 'low', enabled: true },
+  ], seats)
+  assert.equal(created.bots[0].seatId, 'tg-claude')
+  assert.equal(created.seats.some((s) => s.id === 'tg-claude' && s.preset === 'sonnet'), true)
+  const blank = assignBotSeats([
+    { id: 'a', name: 'A', preset: '', provider: '', model: '', enabled: true },
+    { id: 'b', name: 'B', preset: '', provider: '', model: '', enabled: true },
+  ], [])
+  assert.equal(blank.bots[0].seatId, 'tg-a')
+  assert.equal(blank.bots[1].seatId, 'tg-b')
+  assert.notEqual(blank.bots[0].seatId, blank.bots[1].seatId)
 })
 
 test('same account treats a missing id as the primary bot', () => {

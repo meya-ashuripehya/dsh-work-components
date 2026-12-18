@@ -328,6 +328,7 @@ function botsToStart(options) {
       provider: String(a.provider || ''),
       model: String(a.model || ''),
       reasoningEffort: String(a.reasoningEffort || ''),
+      seatId: String(a.seatId || ''),
     }))
   }
   if (options.token) {
@@ -354,12 +355,13 @@ export function startTelegram(ctx, options) {
   } = options
   const bots = botsToStart(options)
   if (!bots.length) throw new Error('没有可启动的机器人')
+  const seats = Array.isArray(options.seats) ? options.seats : []
   const botNames = new Map(bots.map((b) => [b.id, b.name]))
-  const lead = accountRouteOf(bots[0])
+  const lead = accountRouteOf(bots[0], seats)
   // 入站排查日志（~/.dsh/dsh-channels/telegram-inbound.log）只在卡片「排查日志」打开时写。
   if (debugTrace === true) process.env.DSH_TELEGRAM_TRACE = '1'
   else delete process.env.DSH_TELEGRAM_TRACE
-  setGroupPresets(groupPresetMap(bots))
+  setGroupPresets(groupPresetMap(bots, seats))
   setExcludedGroupChats(excludedGroupChats)
   const proxyUrl = validateProxy(proxy)
   const hConfig = harnessConfig({
@@ -370,7 +372,7 @@ export function startTelegram(ctx, options) {
     routingMode,
     channelRoutes,
     conversationRoutes: '',
-    accountRoutes: accountRouteMap(bots),
+    accountRoutes: accountRouteMap(bots, seats),
     sendReasoning,
     showToolCalls,
     reasoningMaxChars,

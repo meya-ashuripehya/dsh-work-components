@@ -23,6 +23,34 @@ const TG_GROUP = '-1003435238151'
 const QQ_USER = 'TEST_OWNER_OPEN_ID'
 const QQ_GROUP = 'C0FFEE00C0FFEE00C0FFEE00C0FFEE00'
 
+test('manual Telegram binding matches only its session preset, never the former seat preset', () => {
+  const bindings = Object.fromEntries([tgRow('main', TG_USER, 'dm', {
+    manualPreset: true, route: { preset: 'manual' },
+  })])
+  const options = {
+    bots: [{ id: 'main', seatId: 'seat', preset: 'legacy', enabled: true }],
+    chatroomSeats: [{ id: 'seat', preset: 'seat-preset' }],
+  }
+  assert.equal(resolveTelegramAccount(bindings, TG_USER, { ...options, presetId: 'manual' }).ok, true)
+  for (const presetId of ['seat-preset', 'legacy']) {
+    assert.equal(resolveTelegramAccount(bindings, TG_USER, { ...options, presetId }).code, 'preset-mismatch')
+  }
+  bindings[`telegram:main:${TG_USER}`].route = {}
+  assert.equal(resolveTelegramAccount(bindings, TG_USER, { ...options, presetId: 'seat-preset' }).code, 'preset-mismatch')
+})
+
+test('a manual binding does not create false ambiguity for an ordinary bot with the same old preset', () => {
+  const bindings = Object.fromEntries([
+    tgRow('main', TG_GROUP, 'group', { manualPreset: true, route: { preset: 'manual' } }),
+    tgRow('other', TG_GROUP, 'group'),
+  ])
+  const result = resolveTelegramAccount(bindings, TG_GROUP, {
+    presetId: 'group', bots: [{ id: 'main', groupPreset: 'group' }, { id: 'other', groupPreset: 'group' }],
+  })
+  assert.equal(result.ok, true)
+  assert.equal(result.accountId, 'other')
+})
+
 function tgRow(accountId, conversationId, conversationType, extra = {}) {
   return [`telegram:${accountId}:${conversationId}${extra.threadId ? ':' + extra.threadId : ''}`, {
     channelId: 'telegram',
@@ -397,6 +425,22 @@ test('visibility follows telegram preset and groupPreset, and qq preset when set
   assert.deepEqual(visibleProactiveTools({ qqProactiveSendEnabled: true, qqPreset: '' }, 'guest'), [QQ_PROACTIVE_TOOL])
   assert.deepEqual(visibleProactiveTools({ qqProactiveSendEnabled: true, qqPreset: 'example_persona' }, 'guest'), [])
   assert.deepEqual(visibleProactiveTools({ telegramProactiveSendEnabled: false, qqProactiveSendEnabled: false }, 'example_persona'), [])
+})
+
+test('a seated bot uses the seat preset, and a manual binding uses the session preset', () => {
+  const cfg = {
+    telegramProactiveSendEnabled: true,
+    chatroomSeats: [{ id: 'grok', preset: 'seat-preset' }],
+    telegramBots: [{ id: 'main', enabled: true, seatId: 'grok', preset: 'old', groupPreset: 'room' }],
+    qqProactiveSendEnabled: true,
+    qqSeatId: 'grok',
+    qqPreset: 'old-qq',
+  }
+  assert.deepEqual(visibleProactiveTools(cfg, 'seat-preset').sort(), [QQ_PROACTIVE_TOOL, TELEGRAM_PROACTIVE_TOOL].sort())
+  assert.deepEqual(visibleProactiveTools(cfg, 'room'), [])
+  assert.deepEqual(visibleProactiveTools(cfg, 'hand', {
+    'telegram:main:1': { channelId: 'telegram', manualPreset: true, route: { preset: 'hand' } },
+  }), [TELEGRAM_PROACTIVE_TOOL])
 })
 
 test('feature offers a tool only on a matching preset and removes it when disabled', async () => {

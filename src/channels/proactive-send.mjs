@@ -16,13 +16,13 @@
  *   会话键 telegram:<accountId>:<chat>[:thread]。目标聊天必须已经有绑定。
  *   不要求调用方传 accountId，也不在没有绑定时退回 main。
  *   零个账号 → 未绑定。多个 accountId 时，先按当前会话预设过滤：
- *   私聊比对该账号的 preset，群聊在填写了 groupPreset 时用 groupPreset，否则沿用 preset
- *   （见 group-route.mjs）。过滤后剩一个就用它；仍多个 → 有歧义；一个都不符 → 拒绝，不改用 main。
+ *   绑了席位的账号用席位预设（私聊和群聊相同）。没绑席位时，群聊仍看 groupPreset，否则看 preset。
+ *   手动指定且预设不同的会话，按绑定上记下的会话预设匹配。
+ *   过滤后剩一个就用它；仍多个 → 有歧义；一个都不符 → 拒绝，不改用 main。
  *   调用方没有预设上下文时，多个账号仍直接拒绝（与旧行为一致）。
- *   可见性同时认 preset 与 groupPreset。未启用的机器人不参与匹配。
  *
- * QQ：只有账号 main，没有 groupPreset。填了 qqPreset 时，只有同一预设的会话能看到工具
- * （群也走这份预设）。qqPreset 留空时没有可对照的预设，只看开关和白名单。
+ * QQ：选了席位时按席位预设判断；手动绑定的会话按该会话自己的预设判断。
+ * 没选席位时仍看 qqPreset。qqPreset 留空且没有席位时，只看开关和白名单。
  */
 import { defineTool } from '../../vendor/dsh-tools/schema.js'
 import { loadBindings as loadChannelBindings } from './cross-session-memory.mjs'
@@ -105,13 +105,30 @@ function accountRecords(hits) {
       map.set(hit.accountId, row)
     }
     if (hit.conversationType) row.types.add(hit.conversationType)
+    if (hit.manualPreset === true) {
+      row.manualPreset = true
+      row.routePreset = String(hit.routePreset || '')
+    }
   }
   return [...map.values()]
 }
 
-/** 群 ID 用 groupPreset（留空则回落到 preset）；其余目标用 preset。未启用的机器人没有可匹配的预设。 */
-export function telegramAccountPreset(bot, kind) {
+function seatsOf(cfg) {
+  return Array.isArray(cfg?.chatroomSeats) ? cfg.chatroomSeats : []
+}
+
+function seatedPreset(bot, cfg) {
+  if (!bot?.seatId) return null
+  const hit = seatsOf(cfg).find((seat) => seat && String(seat.id || '') === String(bot.seatId))
+  if (!hit) return null
+  return String(hit.preset || '').trim()
+}
+
+/** 绑了席位时私聊和群聊都用席位预设。没有席位时，群 ID 仍用 groupPreset（留空则回落到 preset）。 */
+export function telegramAccountPreset(bot, kind, cfg) {
   if (!bot || bot.enabled === false) return ''
+  const seated = seatedPreset(bot, cfg)
+  if (seated !== null) return seated
   if (kind === 'group') {
     const groupPreset = String(bot.groupPreset || '').trim()
     if (groupPreset) return groupPreset
@@ -135,7 +152,7 @@ function recordType(row) {
 /**
  * 扩展点：决定 Telegram 主动发送走哪个已启用机器人。
  * 只认现有通道绑定，不猜测 main。
- * options.presetId 有值时，先留下预设相符的账号（群看 groupPreset，否则看 preset）。
+ * options.presetId 有值时，先留下预设相符的账号。绑了席位的账号用席位预设；没绑席位时群看 groupPreset。手动指定的会话用绑定上记下的预设。
  * @returns {{ ok: true, accountId: string, conversationType: string } | { ok: false, code: string, error: string }}
  */
 export function resolveTelegramAccount(bindings, targetId, options = {}) {
@@ -151,7 +168,12 @@ export function resolveTelegramAccount(bindings, targetId, options = {}) {
     if (conversationId !== id) continue
     const accountId = String(row.accountId || parsed?.accountId || '').trim()
     if (!accountId) continue
-    hits.push({ accountId, conversationType: typeOfRow(row) })
+    hits.push({
+      accountId,
+      conversationType: typeOfRow(row),
+      manualPreset: row.manualPreset === true,
+      routePreset: String(row.route?.preset || ''),
+    })
   }
   const records = accountRecords(hits)
   if (records.length === 0) {
@@ -167,7 +189,10 @@ export function resolveTelegramAccount(bindings, targetId, options = {}) {
     const kind = targetKind(id, records)
     const bots = Array.isArray(options.bots) ? options.bots : []
     const byId = new Map(bots.map((bot) => [String(bot?.id || '').trim(), bot]))
-    chosen = records.filter((row) => telegramAccountPreset(byId.get(row.accountId), kind) === presetId)
+    chosen = records.filter((row) => {
+      if (row.manualPreset) return row.routePreset === presetId
+      return telegramAccountPreset(byId.get(row.accountId), kind, options) === presetId
+    })
     if (chosen.length === 0) {
       const names = records.map((row) => row.accountId).join('、')
       return {
@@ -205,11 +230,27 @@ export function resolveQqConversationType(bindings, targetId) {
   return ''
 }
 
-/** 已启用机器人的私聊预设与群预设。空字符串不计入。未启用的机器人不计入。 */
+function manualPresetSet(bindings, channel) {
+  const set = new Set()
+  for (const row of Object.values(bindings || {})) {
+    if (!row || row.manualPreset !== true) continue
+    if (channel && String(row.channelId || '').toLowerCase() !== channel) continue
+    const preset = String(row.route?.preset || '').trim()
+    if (preset) set.add(preset)
+  }
+  return set
+}
+
+/** 已启用机器人的席位预设；没绑席位时仍计入私聊预设与群预设。空字符串不计入。 */
 export function telegramProactivePresets(cfg) {
   const set = new Set()
   for (const bot of resolveChannelAccounts(cfg || {})) {
     if (bot.enabled === false) continue
+    const seated = seatedPreset(bot, cfg)
+    if (seated !== null) {
+      if (seated) set.add(seated)
+      continue
+    }
     const preset = String(bot.preset || '').trim()
     const groupPreset = String(bot.groupPreset || '').trim()
     if (preset) set.add(preset)
@@ -218,28 +259,41 @@ export function telegramProactivePresets(cfg) {
   return set
 }
 
-export function telegramProactiveVisibility(cfg, presetId) {
+export function telegramProactiveVisibility(cfg, presetId, bindings) {
   if (cfg?.telegramProactiveSendEnabled !== true) return false
   const id = String(presetId || '').trim()
   if (!id) return false
-  return telegramProactivePresets(cfg).has(id)
+  if (telegramProactivePresets(cfg).has(id)) return true
+  return manualPresetSet(bindings, 'telegram').has(id)
 }
 
 /**
- * qqPreset 非空：只有该预设能看到工具（群没有单独预设，也走 qqPreset）。
- * qqPreset 为空：没有可对照的账号预设，只看开关。
+ * 选了席位：新会话按席位预设判断；手动绑过去的会话按该会话自己的预设判断。
+ * 没选席位时仍看 qqPreset。qqPreset 为空且没有席位：没有可对照的账号预设，只看开关。
  */
-export function qqProactiveVisibility(cfg, presetId) {
+export function qqProactiveVisibility(cfg, presetId, bindings) {
   if (cfg?.qqProactiveSendEnabled !== true) return false
+  const id = String(presetId || '').trim()
+  const seatId = String(cfg?.qqSeatId || '').trim()
+  if (seatId) {
+    const hit = seatsOf(cfg).find((seat) => seat && String(seat.id || '') === seatId)
+    if (hit) {
+      const seatPreset = String(hit.preset || '').trim()
+      if (seatPreset && id === seatPreset) return true
+      if (manualPresetSet(bindings, 'qq').has(id)) return true
+      if (seatPreset) return false
+      return true
+    }
+  }
   const bound = String(cfg?.qqPreset || '').trim()
   if (!bound) return true
-  return String(presetId || '').trim() === bound
+  return id === bound
 }
 
-export function visibleProactiveTools(cfg, presetId) {
+export function visibleProactiveTools(cfg, presetId, bindings) {
   const names = []
-  if (telegramProactiveVisibility(cfg, presetId)) names.push(TELEGRAM_PROACTIVE_TOOL)
-  if (qqProactiveVisibility(cfg, presetId)) names.push(QQ_PROACTIVE_TOOL)
+  if (telegramProactiveVisibility(cfg, presetId, bindings)) names.push(TELEGRAM_PROACTIVE_TOOL)
+  if (qqProactiveVisibility(cfg, presetId, bindings)) names.push(QQ_PROACTIVE_TOOL)
   return names
 }
 
@@ -319,6 +373,7 @@ export async function deliverTelegramProactive(args, deps, exec) {
   const resolved = resolveTelegramAccount(bindings, targetId, {
     presetId: sessionPresetId(deps, exec),
     bots: resolveChannelAccounts(cfg),
+    chatroomSeats: cfg.chatroomSeats,
   })
   if (!resolved.ok) return refused(resolved.error, { targetId })
   const explicit = args?.conversation_type != null && String(args.conversation_type).trim() !== ''
@@ -398,7 +453,7 @@ const TELEGRAM_DESCRIPTION = 'Send a text message and/or a local file to a Teleg
   + 'target_id is the numeric user id or chat id (groups are negative; supergroups start with -100). '
   + 'Pass text, or path (a local file, same document send as mm_send_file, up to 50MB). text or caption is the file caption. Remote URLs are refused. '
   + 'The sending bot is the one already bound to that chat (session key telegram:<accountId>:<chat>). '
-  + 'If several accounts are bound, the account whose preset matches this session is used (groupPreset for a group target, otherwise preset). '
+  + 'If several accounts are bound, the account whose seat preset matches this session is used. A manually bound chat keeps its own session preset. Bots without a seat still use groupPreset for groups. '
   + 'Unbound chats, no preset match, and more than one remaining match are refused. Do not pass an account id. Do not assume main. '
   + 'Only ids on the proactive-send allowlist are accepted. This does not grant computer-changing tools.'
 
@@ -565,7 +620,11 @@ export function createProactiveSendFeature(ctx, getConfig, options = {}) {
     if (!id) return []
     const stored = agent?.ctx ? agent : (seen.get(id)?.ctx ? seen.get(id) : agent)
     if (stored?.ctx) seen.set(id, stored)
-    const names = visibleProactiveTools(safeConfig(), presetOf(stored))
+    let bindings = null
+    if (typeof options.loadBindings === 'function') {
+      try { bindings = readBindings(options) } catch { bindings = null }
+    }
+    const names = visibleProactiveTools(safeConfig(), presetOf(stored), bindings)
     const sig = names.join(',')
     const prev = tracked.get(id)
     if (prev && prev.sig === sig) return [...prev.names]
