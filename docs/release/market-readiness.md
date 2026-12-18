@@ -1,4 +1,4 @@
-> 0.5.3 privacy cleanup: personal identifiers removed, memory/group sharing opt-in, preset exceptions empty. Actual tarball privacy and production-install checks pass. Prior 0.5.2 host evidence below is historical; no new interactive host certification is claimed.
+> 2026-12-17：0.5.6 发布记录，增加精确的 DSH 0.3.0-rc.3 / 0.3.0-rc.4 兼容及生产默认配置检查。验证范围见 [兼容性说明](../compatibility.md)；下文保留 0.5.1 / 0.5.2 历史整改记录，不代表当前 npm 可用版本或新的全面认证。
 
 # 市场就绪说明
 

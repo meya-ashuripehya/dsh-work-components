@@ -10,6 +10,7 @@
  */
 import { CardError } from './errors.mjs'
 import { cardCode } from './rules.mjs'
+import { unoCardName } from './games/uno.mjs'
 
 export const MODES = ['versus', 'solo']
 export const USER_SEAT = 0
@@ -54,6 +55,7 @@ export function normalizeRoomOccupants(game, input, playerName = 'user') {
       if (!memberId) throw new CardError('AI 座位需要 memberId（聊天室成员编号）')
       return { seat, kind, memberId, name: name || memberId, status: 'seated' }
     }
+    if (raw.webSlot === true) return { seat, kind, name: name || `空位 ${seat + 1}`, status: 'pending', webSlot: true }
     const tg = String(raw.telegramUserId || '').trim()
     const local = raw.local === true || tg === 'local'
     if (!local && !/^-?\d{1,20}$/.test(tg)) throw new CardError('人类座位需要 telegramUserId，或 local 表示桌面')
@@ -69,6 +71,7 @@ export function normalizeRoomOccupants(game, input, playerName = 'user') {
 
 export function occupantMatches(occ, caller) {
   if (!occ || occ.kind !== 'human') return false
+  if (caller?.webPlayerId && occ.webPlayerId === caller.webPlayerId) return true
   if (caller?.telegramUserId && String(occ.telegramUserId || '') === String(caller.telegramUserId)) return true
   if (caller?.local && occ.local) return true
   return false
@@ -136,8 +139,12 @@ export function userSeatOf(session) {
 }
 
 /** 页面 / Telegram 下方「你」的座位：versus 是用户座位，solo 是 AI 的座位（页面可替它点）。 */
-export function viewerSeatOf(session) {
+export function viewerSeatOf(session, caller) {
   if (session.mode === 'room') {
+    if ((session.occupants || []).some((o) => o.webSlot)) {
+      const mine = (session.occupants || []).find((o) => occupantMatches(o, caller))
+      return mine ? mine.seat : null
+    }
     const local = (session.occupants || []).find((o) => o.local)
     return local ? local.seat : null
   }
@@ -253,10 +260,11 @@ function privateTable(session, seat) {
   const s = session.state
   const game = session.game
   if (game === 'uno') {
-    if (seat == null) return { topCard: unoCode(s.target), direction: s.direction === -1 ? 'counterclockwise' : 'clockwise', deckCount: s.deck.length, ...teamInfo(session, null) }
+    if (seat == null) return { topCard: unoCode(s.target), topCardName: unoCardName(unoCode(s.target)), direction: s.direction === -1 ? 'counterclockwise' : 'clockwise', deckCount: s.deck.length, ...teamInfo(session, null) }
     return {
       yourHand: s.hands[seat].map(unoCode),
       topCard: unoCode(s.target),
+      topCardName: unoCardName(unoCode(s.target)),
       direction: s.direction === -1 ? 'counterclockwise' : 'clockwise',
       deckCount: s.deck.length,
       ...teamInfo(session, seat),
@@ -266,7 +274,7 @@ function privateTable(session, seat) {
   if (game === 'doudizhu') {
     const lastBy = s.greater == null ? null : s.greater
     return {
-      yourHand: s.hands[seat],
+      ...(seat == null ? {} : { yourHand: s.hands[seat] }),
       landlordSeat: s.landlord,
       bottom: s.bottom,
       lastPlay: s.last || '',
@@ -276,6 +284,7 @@ function privateTable(session, seat) {
     }
   }
   if (game === 'leduc' || game === 'limit-holdem') {
+    if (seat == null) return { board: s.board.map(cardCode), pot: s.chips[0] + s.chips[1] }
     const other = 1 - seat
     const showdown = Boolean(s.over) && !s.folded[0] && !s.folded[1]
     return {
@@ -327,7 +336,8 @@ export function agentView(session, engine, pub, extra = {}, caller) {
     view.revealed = Boolean(pub.revealed)
     if (pub.revealed) view.dealerScore = pub.dealerScore
   } else Object.assign(view, privateTable(session, seat))
-  if (session.recent?.length) view.recent = session.recent.map((m) => ({ seat: m.seat, name: seatLabel(session, m.seat), action: m.action }))
+  if (session.recent?.length) view.recent = session.recent.map((m) => ({ seat: m.seat, name: seatLabel(session, m.seat), action: m.action,
+    ...(session.game === 'uno' && unoCardName(m.action) ? { actionName: unoCardName(m.action) } : {}) }))
   Object.assign(view, rest)
   view.instruction = agentInstruction(session, view)
   return view
@@ -353,7 +363,7 @@ export function agentInstruction(session, view) {
 }
 
 /** 页面视图：只给用户座位的手牌标注可出动作（UNO 单张、斗地主多选）。 */
-export function annotateUserView(session, engine, view) {
+export function annotateUserView(session, engine, view, caller) {
   const now = turnSeat(session.game, session.state)
   const role = roleOf(session, now)
   const versus = session.mode === 'versus'
@@ -362,7 +372,7 @@ export function annotateUserView(session, engine, view) {
   view.turnRole = role
   if (now != null) view.turnName = seatLabel(session, now)
   // solo 时页面也可以替 AI 点座位 0（旧版行为）
-  const viewer = viewerSeatOf(session)
+  const viewer = viewerSeatOf(session, caller)
   view.viewerSeat = viewer
   view.canAct = now === viewer && (role === 'user' || role === 'agent')
   if (session.state.teams && session.game === 'uno') {

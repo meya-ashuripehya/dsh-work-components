@@ -58,6 +58,26 @@ test('failed disk rewrite releases the admission lock', async () => {
   assert.ok(env.active.has('s'))
 })
 
+test('SQLite or an unknown backend refuses physical recall before closing a live writer', async () => {
+  for (const snapshot of [{ location: { kind: 'sqlite', path: 'sessions.sqlite' } }, {}, undefined]) {
+    const env = environment()
+    env.persistence.stat = async () => snapshot
+    trackRewriteHandles(env.agents)
+    await env.agents.resume({ resumeSessionId: 's' })
+    let changed = false
+    await assert.rejects(withReleasedSession(env.ctx, 's', () => { changed = true }), /仅支持 JSONL/)
+    assert.equal(changed, false)
+    assert.ok(env.active.has('s'))
+    assert.deepEqual(env.steps, [])
+  }
+})
+
+test('a host JSONL location different from the discovered file refuses a rewrite', async () => {
+  const env = environment()
+  env.persistence.stat = async () => ({ location: { kind: 'jsonl', path: 'different-session.jsonl' } })
+  await assert.rejects(withReleasedSession(env.ctx, 's', () => assert.fail('must not write')), /不一致/)
+})
+
 test('retract API deletes the persisted turn rather than appending a hidden marker', async () => {
   const home = mkdtempSync(join(tmpdir(), 'dsw-delete-api-'))
   process.env.DSH_HOME = home

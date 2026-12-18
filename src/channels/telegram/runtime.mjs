@@ -21,7 +21,8 @@ import {
   resolveChannelDataDirectory,
 } from '@wsz987/channel-core'
 import * as harness from '@wsz987/channel-harness'
-import { Config as TelegramConfig, FetchTransport, TelegramAdapter } from '@wsz987/channel-telegram'
+import { Config as TelegramConfig, FetchTransport, TelegramAdapter, InboundProcessor, OutboundSender } from '@wsz987/channel-telegram'
+import { installTelegramAlbums } from './albums.mjs'
 import { ProxyAgent, fetch as undiciFetch } from 'undici'
 import { join } from 'node:path'
 import { installMapPlaceDelivery } from './place.mjs'
@@ -52,6 +53,7 @@ installCardsLink(harness.ChannelHarnessBridge)
 installPersonMemoryInject(harness.ChannelHarnessBridge)
 installAssistantMemoryWrite(harness.ReplyRouter)
 installProcessHide(harness.ReplyRouter)
+installTelegramAlbums(InboundProcessor, OutboundSender, harness.ReplyRouter)
 
 export { DENY_MESSAGE, createOwnerGate, resolveAuthorizedIds, setGroupPreset }
 
@@ -62,6 +64,7 @@ export const ACCOUNT_ID = 'main'
 
 /** 打补丁标记（冒烟 / 检查用）：产物里必须同时含有这三类补丁。 */
 export const PATCH_MARKERS = {
+  telegramAlbums: InboundProcessor.prototype.__dshAlbums === true,
   telegramStall: typeof TelegramAdapter.prototype.runSupervisor === 'function' && typeof TelegramAdapter.prototype.startWatchdog === 'function',
   harnessImages: typeof harness.ReplyRouter?.prototype?.deliverTurnImages === 'function',
   mapPlace: harness.ReplyRouter?.prototype?.__dshMapPlace === true,

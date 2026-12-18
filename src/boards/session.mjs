@@ -1,3 +1,4 @@
+import { onlineInfo, removeOnline } from '../online/registry.mjs'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -286,6 +287,7 @@ function present(current, caller) {
   return {
     id: current.id,
     key: current.key,
+    ...(onlineInfo(current.key) ? { online: onlineInfo(current.key) } : {}),
     ...(roomIdOf(current.key) ? { roomId: roomIdOf(current.key) } : {}),
     game: current.game,
     label: GAMES[current.game].label,
@@ -340,6 +342,7 @@ export async function openSession(options = {}) {
   const persistOn = options.persist !== undefined ? options.persist !== false : !options.engine
   const saved = persistOn ? readSave(key, game) : null
   let resume = saved?.data && !saved.data.over ? saved.data : null
+  if (onlineInfo(key) && !resume?.seats?.some((s) => s.webSlot)) resume = null
   const savedAi = resume?.aiSide || saved?.data?.aiSide
   const lastResult = saved?.data?.over ? { ...summary(saved.data.over, savedAi), moveCount: saved.data.moves.length, endedAt: saved.data.updatedAt || '' } : null
 
@@ -476,6 +479,7 @@ export async function playSession(text, who, options = {}) {
   const current = requireTable(key)
   const before = present(current, caller)
   if (before.over) throw new BoardError('这局已经结束')
+  if (current.seats.some((s) => s.status === 'pending')) throw new BoardError('还有玩家未准备', 409)
   let seat
   if (who === 'ai') seat = assertAiMove(current, caller)
   else if (who === 'human') seat = assertHumanMove(current, caller)
@@ -526,6 +530,7 @@ function closeOne(key) {
   const kept = current.persist && !over
   const origin = current.origin
   tables.delete(key)
+  removeOnline(key)
   emit({ type: 'close', key, origin })
   return { closed: true, ...(kept ? { saved: true, game, note: '存档已保留，下次 board_open 同一棋种会续局；不想续局请 board_reset。' } : {}) }
 }
@@ -575,4 +580,17 @@ export function setPlayerName(value, key) {
   current.playerName = playerName(value)
   const human = current.seats.find((s) => s.kind === 'human' && (s.local || s.ref === 'local'))
   if (human && current.mode === 'legacy') human.name = current.playerName
+}
+
+export function onlineSeats(key) { return requireTable(key).seats }
+
+export async function claimOnlineSeat(key, playerId, name) {
+  const current = requireTable(key)
+  let seat = current.seats.find((s) => s.webPlayerId === playerId)
+  if (seat) return seat.side
+  seat = current.seats.find((s) => s.webSlot && !s.webPlayerId)
+  if (!seat) return null
+  Object.assign(seat, { webPlayerId: playerId, name })
+  persist(current)
+  return seat.side
 }

@@ -166,7 +166,8 @@ test('immersive and discovery compose in either wrapper order without hiding the
       } else if (role === 'persona') {
         assert.deepEqual(visible, ['errand', 'sticker_search'])
       } else if (role === 'helper-open') {
-        assert.deepEqual(visible, ['sticker_search'])
+        // Open helpers may discover tools; actual execution still has its own gate.
+        assert.deepEqual(visible, ['sticker_search', 'find_tools'])
       } else {
         assert.deepEqual(visible, ['bash', 'douyin', 'find_tools'])
       }

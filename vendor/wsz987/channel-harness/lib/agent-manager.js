@@ -292,9 +292,11 @@ export class HarnessAgentGateway {
         const persistedPreset = inspected
             ? resolvePersistedPreset(inspected.meta, inspected.events)
             : undefined;
-        if (persistedPreset && resolved.preset && persistedPreset !== resolved.preset) {
-            throw new AgentPresetConflictError(sessionId, resolved.preset, persistedPreset);
-        }
+        // A bound conversation may have switched Agent preset in the desktop UI.
+        // Resume must keep that session's persisted composition. The channel
+        // route still chooses the preset only when creating a new session.
+        // Throwing here made the first inbound after restart fail until the
+        // session was already live and could be borrowed.
         // Persisted composition wins. Sessions created before Agent presets were
         // recorded have no value, so they intentionally adopt the current default.
         const composition = await this.composePreset(persistedPreset ?? resolved.preset, setup);

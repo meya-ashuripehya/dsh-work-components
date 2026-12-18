@@ -10,6 +10,8 @@ import { DEFAULT_PERSONA_HINT, DOOR_NAME, FIND_TOOLS_NAME } from './policy.mjs'
 const t = (name) => ({ name, description: name, parameters: { type: 'object', properties: {} } })
 const names = (tools) => tools.map((x) => x.name)
 const catalog = () => [t('fs_read'), t('pwsh'), t('mcp__new__thing'), t(DOOR_NAME), t('sticker_search'), t('sticker_send'), t('web_search')]
+const configuredSettings = (extra = {}) => ({ immersiveEnabled: true, immersivePresets: 'preset-foreground', immersiveHelperPreset: 'preset-helper', ...extra })
+
 
 /** 假宿主：llm / agents / agentPresets / tools，外加 plugin() 子上下文与 session/event 总线。 */
 function makeEnv() {
@@ -87,12 +89,12 @@ function makeEnv() {
 }
 
 describe('immersive settings', () => {
-  it('默认关闭；默认前台预设 qq-bare、保留表情包、助手预设 qq-tools-only', () => {
+  it('默认关闭，前台与助手预设均留空', () => {
     const s = immersiveSettings({})
     assert.equal(s.enabled, false)
-    assert.deepEqual([...s.presets], ['qq-bare'])
+    assert.deepEqual([...s.presets], [])
     assert.deepEqual([...s.keep], ['sticker_search', 'sticker_send'])
-    assert.equal(s.helperPreset, 'qq-tools-only')
+    assert.equal(s.helperPreset, '')
     assert.equal(s.timeoutMs, 90000)
     assert.equal(s.maxTurns, 30)
     assert.equal(s.hideProcess, true)
@@ -124,9 +126,9 @@ describe('immersive feature', () => {
     dir = await mkdtemp(join(tmpdir(), 'immersive-feature-'))
     resetBridgeForTest()
     env = makeEnv()
-    config = { immersiveEnabled: true }
+    config = configuredSettings()
     pins = new Map()
-    env.sessionPreset.set('s-persona', 'qq-bare')
+    env.sessionPreset.set('s-persona', 'preset-foreground')
     env.sessionPreset.set('s-desktop', 'example_persona')
     feature = createImmersiveFeature(env.ctx, () => config, {
       dir,
@@ -178,11 +180,11 @@ describe('immersive feature', () => {
     env.llm.stream(Object.freeze({ sessionId: 's-desktop', tools: Object.freeze(catalog()), messages: Object.freeze([sys, user]) }))
     assert.equal(lastSystemText(env.streamed[1]), '原系统提示')
 
-    config = { immersiveEnabled: true, immersiveHint: 'none' }
+    config = configuredSettings({ immersiveHint: 'none' })
     env.llm.stream(Object.freeze({ sessionId: 's-persona', tools: Object.freeze(catalog()), messages: Object.freeze([sys, user]) }))
     assert.equal(lastSystemText(env.streamed[2]), '原系统提示')
 
-    config = { immersiveEnabled: true, immersiveHint: '我的说明' }
+    config = configuredSettings({ immersiveHint: '我的说明' })
     env.llm.stream(Object.freeze({ sessionId: 's-persona', tools: Object.freeze(catalog()), messages: Object.freeze([sys, user]) }))
     assert.ok(lastSystemText(env.streamed[3]).endsWith('我的说明'))
   })
@@ -191,7 +193,7 @@ describe('immersive feature', () => {
     env.sessionPreset.set('s-first50', 'first50-find-tools')
     const messages = Object.freeze([{ role: 'user', content: [{ type: 'text', text: '在吗' }] }])
     for (const immersiveHint of ['', '自定义办事说明']) {
-      config = { immersiveEnabled: true, immersivePresets: 'qq-bare,first50-find-tools', immersiveHint }
+      config = configuredSettings({ immersivePresets: 'preset-foreground,first50-find-tools', immersiveHint })
       await feature.sync()
       env.llm.stream(Object.freeze({ sessionId: 's-first50', tools: Object.freeze(catalog()), messages }))
       const sent = env.streamed.at(-1)
@@ -232,9 +234,9 @@ describe('immersive feature', () => {
     await feature.sync()
     assert.equal(isHiddenSession('s-persona'), true)
     assert.equal(isHiddenSession('s-desktop'), false)
-    config = { immersiveEnabled: true, immersiveHideProcess: false }
+    config = configuredSettings({ immersiveHideProcess: false })
     assert.equal(isHiddenSession('s-persona'), false)
-    config = { immersiveEnabled: true }
+    config = configuredSettings()
     config = {}
     await feature.sync()
     assert.equal(isHiddenSession('s-persona'), false)

@@ -2,6 +2,15 @@ import { joinAssistantStreamText } from '@deepseek-ai/dsh-llm';
 import { formatChannelTurnFailure } from './failure-display.js';
 import { buildProcessHtml, shouldShowProcess } from './segmented-reply.js';
 
+// DSH 0.3 removed Session.events; prefer the public asynchronous reader.
+async function readSessionEvents(session) {
+    const events = typeof session.readEvents === 'function' ? await session.readEvents()
+        : typeof session.snapshotEvents === 'function' ? session.snapshotEvents() : session.events;
+    if (!Array.isArray(events))
+        throw new TypeError('channel-harness: session event reader returned no event array');
+    return events;
+}
+
 /**
  * Routes channel-bound session assistant output to the matching ChannelAdapter.
  * [dsh-workbench patch] interleaved segments: per step a process blockquote
@@ -184,7 +193,9 @@ export class ReplyRouter {
                 break;
             }
             case 'turn/end':
-                void this.finishTurn(session, event.data.turn, event.data.reason);
+                void this.finishTurn(session, event.data.turn, event.data.reason).catch((error) => {
+                    this.options.logger.error('[channel-harness] turn finalization failed', error);
+                });
                 break;
         }
     }
@@ -199,10 +210,11 @@ export class ReplyRouter {
     }
     async reconcileSession(session) {
         const sessionId = String(session.id);
-        const unfinished = lastUnfinishedTurn(session.events);
+        const events = await readSessionEvents(session);
+        const unfinished = lastUnfinishedTurn(events);
         if (!unfinished) return;
         const { turn } = unfinished;
-        const rebuilt = rebuildAssistantText(session.events, turn);
+        const rebuilt = rebuildAssistantText(events, turn);
         const context = this.options.replyContexts.getTurn(sessionId, turn);
         if (!context) {
             this.options.replyContexts.releaseTurn(sessionId, turn);
@@ -679,7 +691,7 @@ export class ReplyRouter {
             else if (context && terminalTarget) {
                 // Claim/stream race: inbox/claimed can land after assistant deltas,
                 // so ensureActive never armed active and finalize would skip send.
-                const rebuilt = rebuildAssistantText(session.events, turn);
+                const rebuilt = rebuildAssistantText(await readSessionEvents(session), turn);
                 if (rebuilt) {
                     this.options.logger.warn(`[channel-harness] finishTurn fallback deliver (no active) session='${sessionId}' turn=${turn}`);
                     try {

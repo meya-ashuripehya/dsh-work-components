@@ -1,0 +1,102 @@
+{
+  "version": "0.5.5",
+  "published": false,
+  "certified": false,
+  "date": "2026-12-14",
+  "runtime": "0.3.0-rc.2",
+  "node": "24.22.3",
+  "scope": "isolated official host + production tarball Web API; model and channel network mocked",
+  "compatibility": {
+    "runtime": "0.3.0-rc.2",
+    "node": "24.22.3",
+    "officialGate": "pass",
+    "localGateParity": "pass",
+    "allFourNativeVerifiers": "pass"
+  },
+  "sessions": {
+    "runtime": "0.3.0-rc.2",
+    "node": "v24.22.3",
+    "turns": 50,
+    "presetSelection": "pass",
+    "jsonlWriteAndRead": "pass",
+    "physicalRecall": "pass",
+    "officialReopenAfterRecall": "pass",
+    "appendAfterRecall": "pass"
+  },
+  "context": {
+    "runtime": "0.3.0-rc.2",
+    "network": "none",
+    "nativeModelSelectionMiddleware": "pass",
+    "scopedPrependOrdering": "pass",
+    "turns": 50,
+    "beforeAdmissionFilter": "pass",
+    "literalUserText": "pass",
+    "presetSwitch": "pass",
+    "unloadRestoresNativeBehavior": "pass"
+  },
+  "toolCatalog": {
+    "runtime": "0.3.0-rc.2",
+    "network": "none",
+    "registry": "official ToolsService + NativeToolRegistry",
+    "cardToolCount": 5,
+    "enabledDiscovery": "pass",
+    "reportedQuery": "pass",
+    "exactCardOpen": "pass",
+    "scopedRestrictions": "pass",
+    "disabledRemoval": "pass"
+  },
+  "channelReplies": {
+    "runtime": "0.3.0-rc.2",
+    "node": "v24.22.3",
+    "network": "mocked",
+    "session": "official Session + ArraySessionData",
+    "telegramFinalReply": "pass",
+    "qqFinalReply": "pass",
+    "shutdownReplyReconciliation": "pass"
+  },
+  "web": {
+    "runtime": "0.3.0-rc.2",
+    "boot": "pass",
+    "plugin": "production tarball install",
+    "APIs": [
+      {
+        "path": "/dsh-workbench/api/settings",
+        "status": 200
+      },
+      {
+        "path": "/dsh-workbench/api/components",
+        "status": 200
+      }
+    ]
+  },
+  "productionInstall": {
+    "status": "pass",
+    "hostPackages": []
+  },
+  "regressionTests": 14,
+  "packageContract": "pass",
+  "sizeLimit": "pass",
+  "notRun": [
+    "Desktop update shutdown acknowledgement",
+    "Desktop/browser UI interaction",
+    "live model turn",
+    "Telegram/QQ external delivery",
+    "SQLite recall"
+  ],
+  "codeSha256": {
+    "package.json": "bad0be6948af0b4405e145da37362580d7a9aa36952d90ddfbbdaa327c0ece2e",
+    "lib/index.mjs": "d2c370895235e08622624371f73c5127f2849066ef3f3eed80530e29611a8348",
+    "lib/client.js": "ac2f8e187c5bc90a82af43301b3413049d7c4764bf82ca81f0c8091b2a0f3a40",
+    "lib/channel-telegram.mjs": "cb7096e570b6822c1afb725264c9ce8a8b7b3ba2b89545fc6f8051dbf31b15f3",
+    "lib/channel-qq.mjs": "c79234e8af71bf4beec4cddfc43793d5f0d896d3819eb5edace6e7d11b01fc6e",
+    "vendor/wsz987/channel-harness/lib/reply-router.js": "49fc83894e7154e80e8f6421ada35c521926d02955422974e12285a3ded8483d",
+    "vendor/wsz987/channel-harness/lib/lifecycle.js": "10a5505dce2fd19f6c03af4454a6d12db46cf182a208204712c42887f0495aef"
+  },
+  "fullCheck": {
+    "status": "pass",
+    "date": "2026-12-15",
+    "command": "npm run check",
+    "note": "Complete check passed, including network-dependent card tests; publication is verified separately after upload."
+  },
+  "publicationStatusAtVerification": "prepared, not yet published"
+}

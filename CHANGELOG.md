@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased
+
+- Add shared online card and board tables with browser seats, readiness and private hands.
+- Restyle the online table page with card-table layout, draw/play motion, pile stacks, hover and selection. Placement board games now select an intersection on the first click and place only after a second click on the same point.
+- Add public chat on the online card and board table. Lines show immediately, then coalesce into the owning DSH session; the AI can stay silent or reply on both the table and that session. Rapid chat is rate-limited and does not wake the model once per line or interrupt a game turn.
+
+## 0.5.6 (2026-12-17)
+
+- Add exact DSH 0.3.0-rc.3 and 0.3.0-rc.4 compatibility after official host gate, JSONL recall, context, scoped catalog, channel reply and isolated Web checks. Keep historical package compatibility declarations unchanged.
+- Resume a bound Telegram/QQ session with its persisted Agent preset after restart, even if the channel card still names a different preset. Desktop preset switches no longer require a desktop message before the channel can continue that session.
+- Use the same dropdowns as Telegram for the QQ private-chat preset and conversation binding. The preset list comes from DSH; a filled preset overrides the selected seat preset, while the seat still supplies provider and model.
+- Remove blanket experimental badges from ordinary MCP work components while retaining explicit experimental/development labels.
+- Retry Open-Meteo network failures with one direct connection, preserving explicit cancellation and network error details.
+- Add generic ComfyUI resource guidance, clear personal preset defaults and machine snapshots, and validate fresh defaults in production-package checks.
+
+## 0.5.5 (2026-12-15)
+
+- Add exact DSH 0.3.0-rc.2 support after isolated official gate, Web API, JSONL recall, context, catalog and reply-reconciliation checks; keep later versions outside the declared range.
+- Read channel reply history through asynchronous Session.readEvents on DSH 0.3, including shutdown reconciliation; contain turn-finalization rejections instead of crashing the host.
+- Limit the Telegram/QQ identity-prefix switches to private chats; always retain sender identity in group messages.
+- Match natural-language tool searches by capability instead of expanding a server suite on scene keywords. Keep default results bounded to three, honor semantic no-match and permissions, and retain explicit group expansion.
+- Add experimental Telegram photo albums: aggregate inbound media groups into one conversation message and send outbound photos in batches of up to ten; live Telegram validation pending.
+- Disambiguate UNO number cards from Draw Two in tool parameter help and model-facing top-card/recent-action names; preserve existing action codes, saves, and penalty rules.
+- Read the DSH 0.3 scoped getAll registry for tool discovery and follow host definition origin identities for ownership. Fix empty find_tools catalogs for enabled card tools, share the reader with chatroom discovery, and preserve scope restrictions and unregister behavior.
+- Filter preset-controlled runtime and model-selection notices before session admission on DSH 0.3. Attach after native per-agent middleware setup, cover existing agents, and retain historical request filtering.
+- Restore an experimental Off action by default in the DeepSeek model menu through the official slot and shared model directory. Offer it only when supported and hidden by the host; change effort only on an explicit click.
+- Add a per-version DSH compatibility table, separating published metadata from host verification.
+- Add exact DSH 0.3.0-rc.1 compatibility alongside 0.2.2-rc.5 for the default JSONL backend.
+- Refuse physical session rewrites when the host reports SQLite or a different JSONL artifact.
+- Verify the new host in isolation and test a 50-turn JSONL recall/reopen/append sequence with official runtime packages.
+
 ## 0.5.4
 
 - Add Agent-preset multiselect controls for working-directory and model-selection notices, plus tool-free requests. Empty lists leave filtering disabled; selected presets stay in local settings.

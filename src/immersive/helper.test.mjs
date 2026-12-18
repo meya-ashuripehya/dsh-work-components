@@ -86,6 +86,15 @@ describe('immersive helper pool', () => {
 
   const settings = (extra = {}) => () => ({ helperPreset: 'qq-tools-only', maxTurns: 30, ...extra })
 
+  it('未配置助手预设时拒绝创建会话，不借用宿主默认预设', async () => {
+    const host = makeHost()
+    pool = createHelperPool({ ctx: host.ctx, dir, getSettings: settings({ helperPreset: '' }), idleWaitMs: 5 })
+    const result = await pool.ask('owner', 'test request', { timeoutMs: 2000 })
+    assert.equal(result.ok, false)
+    assert.equal(result.reason, 'unavailable')
+    assert.equal(host.log.created.length, 0)
+  })
+
   it('新建助手会话：指定预设、cwd、seed、可见标题；返回最后一段文字', async () => {
     const host = makeHost()
     pool = createHelperPool({ ctx: host.ctx, dir, getSettings: settings(), idleWaitMs: 5 })

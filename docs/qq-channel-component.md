@@ -75,7 +75,8 @@
 | `qqGroupIds` | 群 OpenID | 官方 API 用 **group_openid**，不是传统 QQ 群号；文案必须写清 |
 | `qqGroupRequireMention` | 群内需要 @ | 官方网关默认 AT 事件；默认 **开**（对齐平台） |
 | `qqAuthorizedIds` | 授权用户 | 可改电脑的工具门闸（复用 owner-gate 思路） |
-| `qqPreset` / 账号表 | 预设 | v1 可单账号 `main`；多 bot 以后再说 |
+| `qqPreset` / 账号表 | 私聊预设 | 与 Telegram 相同，设置页用 DSH 预设下拉框。填写后覆盖席位预设；席位仍提供模型和供应商。v1 单账号 `main`。 |
+| 会话绑定 | 绑定会话 | 与 Telegram 相同，用已有 DSH 会话下拉框；改完后随卡片保存生效。 |
 | `qqChannelRoutes` | 通道级预设覆盖 | 形如 `qq:预设ID` |
 | `qqRoutingMode` | 路由模式 | 同 Telegram 枚举 |
 | `qqIncludeMetadataPrefix` | 元数据前缀 | 默认开 |
@@ -89,6 +90,7 @@
 
 - 通道会话键：`channelId: 'qq'`，`accountId: 'main'`（或以后多账号）。
 - 私聊 / 群 → harness `AgentRouter` → DSH session（与 Telegram 相同）。
+- 重启后恢复已绑定会话时，沿用该会话当前的 Agent 预设。桌面端改过预设后，通道入站不应再先失败、再靠桌面端发一条消息才能继续。
 - **群互斥**：聊天室若日后绑 QQ 群，同一 `group_openid` 不能同时进通道与聊天室（照抄 `group-conflict` / `roomConflictsFor`）。
 - v1 **聊天室可不接 QQ**（Telegram 群桥已验证；QQ 聊天室绑定列为 later）。
 - 棋盘 / 牌桌 / mm 出站：v1 可只做文字 + 适配器已有的 image/file；boards/cards 的 `channel === 'telegram'` 硬编码 **later** 再泛化。

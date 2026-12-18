@@ -30,6 +30,17 @@ for (const entry of ['lib/index.mjs', 'lib/channel-qq.mjs', 'lib/channel-telegra
   try { await import(pathToFileURL(join(pkgRoot, entry)).href) }
   catch (error) { problems.push(`${entry} failed to load without devDependencies: ${error.message}`) }
 }
+try {
+  const { Config } = await import(pathToFileURL(join(pkgRoot, 'lib/index.mjs')).href)
+  const defaults = Config({})
+  for (const key of ['immersivePresets', 'immersiveHelperPreset', 'telegramOwnerId', 'qqOwnerOpenId',
+    'telegramPreset', 'telegramGroupPreset', 'qqPreset', 'crossSessionOwnerTelegramIds',
+    'crossSessionOwnerQqOpenIds', 'crossSessionPresets', 'crossSessionAliases']) {
+    if (defaults[key] !== '') problems.push('personalization default must be empty: ' + key)
+  }
+  if (defaults.crossSessionMemoryEnabled !== false || defaults.immersiveEnabled !== false) problems.push('memory/helper features must be opt-in')
+  if (!Array.isArray(defaults.chatroomSeats) || defaults.chatroomSeats.length) problems.push('default seat pool must be empty')
+} catch (error) { problems.push('published default-settings check failed: ' + error.message) }
 const report = { status: problems.length ? 'fail' : 'pass', version: pkg.version, tarball, directory, hostPackages, problems }
 if (process.argv[3]) writeFileSync(resolve(process.argv[3]), JSON.stringify(report, null, 2) + '\n')
 console.log(JSON.stringify(report, null, 2))

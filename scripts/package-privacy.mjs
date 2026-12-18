@@ -27,6 +27,7 @@ export function packagePrivacyProblems(root) {
       const bytes = readFileSync(file)
       if (bytes.subarray(0, 8192).includes(0)) continue
       const text = bytes.toString('utf8')
+      if (/本机显卡快照[（(:]|本机 RTX\s+\d/i.test(text)) problems.push(`privacy: bundled machine hardware snapshot in ${rel}`)
       const identifiers = new Set((text.match(/[A-Za-z0-9_-]+/g) || []).map((value) => value.toLowerCase()))
       if ([...identifiers].some((value) => removedIdentifiers.has(createHash('sha256').update(value).digest('hex')))) {
         problems.push(`privacy: removed personal identifier reappeared in ${rel}`)

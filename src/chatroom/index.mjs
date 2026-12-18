@@ -1253,6 +1253,7 @@ export function createChatroomFeature(ctx, getConfig, options = {}) {
     ensureContext: (roomId, o) => compressor.maybeAutoCompress(roomId, o),
     contextWindowOf,
     compactContext: (roomId) => compressor.compress(roomId, { force: true, quiet: true }),
+    onTableReply: options.onTableReply || null,
   })
 
   // 上次运行期间没跑完的 Cursor 任务：卡片标为「状态未知」（启动时一次，不阻塞）

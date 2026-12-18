@@ -1,6 +1,6 @@
 # dsh-work-components（工作组件）
 
-English: a DeepSeek Harness plugin that mounts MCP servers for work software. Web client platform is `dsh.client.platform=web`. Install from npm with `dsh plugin add dsh-work-components` using the Web host CLI, or the Desktop host's own `dsh` CLI when that profile is verified. Desktop control is not inside the npm tarball; enable it from the settings page, which downloads a checksum-pinned Windows broker. Git installs still run `prepare` and need a local build. This package does not claim every DSH 0.2.x release; `engines.dsh` and the optional peer are exactly `0.2.2-rc.5`.
+English: a DeepSeek Harness plugin that mounts MCP servers for work software. Web client platform is `dsh.client.platform=web`. Install from npm with `dsh plugin add dsh-work-components` using the Web host CLI, or the Desktop host's own `dsh` CLI when that profile is verified. Desktop control is not inside the npm tarball; enable it from the settings page, which downloads a checksum-pinned Windows broker. Git installs still run `prepare` and need a local build. Published versions and the next candidate have separate DSH compatibility declarations; see the version compatibility table below.
 
 兼容 DeepSeek Harness（DSH）的插件，用来统一挂载和管理「控制其他工作软件」的 MCP 服务器（Office / 创作工具 / Windows 桌面 / Notion / Cloudflare / GitHub / ComfyUI 等）。每个工作组件以 `@deepseek-ai/dsh-mcp-client` 子插件的形式挂载：不写进 profile，随本插件卸载，设置改动后只重挂受影响的组件。
 
@@ -145,7 +145,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 ## 安装
 
-当前版本为 **0.5.4**，可通过 npm 包 `dsh-work-components@0.5.4` 安装。改动见下文「更新日志」及 [CHANGELOG.md](./CHANGELOG.md)。
+当前版本为 **0.5.6**，可通过 npm 包 `dsh-work-components@0.5.6` 安装。改动见下文「更新日志」及 [CHANGELOG.md](./CHANGELOG.md)。
 
 在 DSH Desktop 里让智能体用内置的 `plugin_manager` 安装 bundle（不要自己在 profile 目录里跑 npm / pnpm，`install_bundle` 会完成包安装和 bundle 选择）：
 
@@ -156,7 +156,24 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 卸载：`plugin_manager` 的 `remove_bundle`。数据目录（设置、已下载的工具、GameBot 数据）不随包删除，需要时手动删掉。
 
-要求：DSH Desktop（运行时 Node `^22.19 || >=24`，与 package.json 的 engines 一致；会话控制要用 zstd）。Office / Photoshop / Windows / 桌面控制等组件只在 Windows 上可用。安装插件本身不需要 .NET，npm 包也不附带桌面经纪人 exe。启用桌面控制前，要在设置页下载并校验经纪人，或在源码树里自行 `npm run build:desktop`。兼容声明目前只写 `engines.dsh` 与可选 peer `@deepseek-ai/dsh@0.2.2-rc.5`，不是全部 0.2.x；`optional` 不会让官方门控跳过不匹配的版本。声明仍是 `0.2.1-rc.5` 时，0.2.2-rc.5 会跳过整个 bundle，设置页不会出现「工作组件」。装好后可用设置页打开「启用」并调用 `mm_send_image` 等工具做一次冒烟。仓库 CI 在 Ubuntu 上跑 `check` + `smoke` 并用无哈希模板 tarball 做体积检查；Windows 任务编译经纪人、把同一次 exe 的哈希注入清单后校验 tarball，并把宿主 / UIA 记为未运行。
+要求：DSH Desktop（运行时 Node `^22.19 || >=24`，与 package.json 的 engines 一致；会话控制要用 zstd）。Office / Photoshop / Windows / 桌面控制等组件只在 Windows 上可用。安装插件本身不需要 .NET，npm 包也不附带桌面经纪人 exe。启用桌面控制前，要在设置页下载并校验经纪人，或在源码树里自行 `npm run build:desktop`。各插件版本的 DSH 声明及验证范围见下表；`optional` 不会让官方门控跳过不匹配的版本。声明仍是 `0.2.1-rc.5` 时，0.2.2-rc.5 会跳过整个 bundle，设置页不会出现「工作组件」。装好后可用设置页打开「启用」并调用 `mm_send_image` 等工具做一次冒烟。仓库 CI 在 Ubuntu 上跑 `check` + `smoke` 并用无哈希模板 tarball 做体积检查；Windows 任务编译经纪人、把同一次 exe 的哈希注入清单后校验 tarball，并把宿主 / UIA 记为未运行。
+
+### DSH 版本兼容表
+
+兼容范围来自各版本实际安装包中的 `engines.dsh` 与可选 peer 声明；表中“验证”只覆盖列出的项目，不代表全部功能通过实测。更新插件不会改变旧版本安装包的声明。
+
+| 插件版本 | DSH 兼容声明 | 发布状态与验证范围 |
+| --- | --- | --- |
+| `0.5.6` | `0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`（五个精确版本） | 正式版；rc.3 / rc.4 已通过官方门控、隔离 Web 加载、设置/组件 API、50 轮 JSONL 撤回后续写、预设上下文、工具发现与会话限制、通道回复恢复验证；旧三版本沿用 0.5.5 声明。完整模型对话、Desktop 界面与 UIA 未验证 |
+| `0.5.5` | `0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`（仅这三个精确版本） | 正式版；0.3.0-rc.1 已验证隔离 Web 加载、设置保存与 50 轮 JSONL 撤回后续写；rc.2 已验证隔离 Web 加载、设置/组件 API、50 轮撤回后续写、工具发现、预设上下文过滤及通道回复恢复。完整模型对话、Desktop 界面与 UIA 未验证 |
+| `0.5.4` | `0.2.2-rc.5` | npm 已发布；构建、回归测试与独立生产安装通过；未单独重跑该版本的交互式宿主生命周期 |
+| `0.5.3` | `0.2.2-rc.5` | npm 已发布；构建、冒烟、隐私默认值与独立生产安装通过；未单独重跑该版本的交互式宿主生命周期 |
+| `0.5.0`、`0.5.1` | `0.2.2-rc.5` | 历史标签中的声明；目前 npm 注册表不再提供这些版本，GitHub Release 为草稿 |
+| `0.5.2` | `0.2.2-rc.5` | 历史候选；曾完成隔离 Web 安装、启动、设置保存、停用、移除和重装验证；当前无 npm 版本 |
+
+2026-12-13 核对：官方 npm `latest` 为 `0.2.2-rc.5`，`next` 为 `0.3.0-rc.1`。DSH 0.3.0-rc.1 自身要求 Node `^24.22.3 || >=26.13.1`，插件的较低 Node 下限不能替代宿主要求。其他 RC、alpha 与稳定版不自动包含在兼容范围内。
+
+0.3.0-rc.1 的适配范围为默认 JSONL 存储。可选 SQLite 后端的物理撤回尚不支持，插件会在修改记录前拒绝操作；不会把旧 JSONL 副本当作当前数据库修改。更多证据与限制见 [兼容性说明](./docs/compatibility.md)。
 
 ## 数据目录
 
@@ -187,7 +204,7 @@ GPT Image 2 生图（「多模态」分组，默认关闭）：在设置页填�
 - TikTok / 中国大陆抖音：默认开启，均直接使用「工作组件 › Chrome」的浏览器会话加载页面、提取当前作品的视频地址，再下载文件提交 Gemini，不经过 yt-dlp。支持视频长链接、TikTok 的 `vm` / `vt` / `/t/` 短链、`v.douyin.com` 短链和包含链接的分享文案。浏览器需已连接；可复用已打开的作品页，需要登录或验证码时在浏览器完成后重试。Cookie 不导出给 Gemini；仅上传视频文件。TikTok 文件下载沿用插件「下载代理」，抖音文件下载直连；页面加载使用 Chrome 自身网络设置。自动分段默认开启：原始文件默认不超过 4096 MB，流式落到磁盘后再分段。上传给 Gemini 的每一段仍不超过会话 200 MB；服务账号未配置存储桶时每一段不超过 20 MB，超限会继续缩短或降低分辨率，仍超限则停止且不上传。分段文件和分析结果缓存在数据目录 `videos/segments/`，按原文件指纹、分段参数、模型和凭据哈希区分；缓存与日志不写密钥明文。需要本机 FFmpeg 与 ffprobe。图文、直播和 DRM 视频不在此路径的支持范围内。
 - 关闭「启用」后，上述功能全部停用：视频不再生成描述（卡片注明「视频理解未启用」），会话工具卸下；已保存的视频与描述保留。
 
-日历（默认开启）：`calendar_show`、`calendar_event_save`、`calendar_event_delete`。公历、农历、节气和中国法定节假日（含调休）由 `lunar-javascript` 离线计算，「今天」按 Asia/Shanghai。日程写在数据目录 `calendar/events.json`，不放进设置。天气预报来自 [Open-Meteo](https://open-meteo.com/)（CC BY 4.0），填写设置项「天气城市」后按接口能提供的最长天数查询，不使用高德 Key，请求沿用当前进程的代理。未填城市时历法与日程仍然可用。聊天卡片和设置页「日历」共用同一块月历，每种天气有一枚动态小图标。发到 Telegram 时，`calendar_show` 的卡片另成一条 HTML 月历（天气用对应表情），模型的文字回复仍走原通道。
+日历（默认开启）：`calendar_show`、`calendar_event_save`、`calendar_event_delete`。公历、农历、节气和中国法定节假日（含调休）由 `lunar-javascript` 离线计算，「今天」按 Asia/Shanghai。日程写在数据目录 `calendar/events.json`，不放进设置。天气预报来自 [Open-Meteo](https://open-meteo.com/)（CC BY 4.0），填写设置项「天气城市」后按接口能提供的最长天数查询，不使用高德 Key。请求先沿用当前进程的代理，连不上时再直连一次。未填城市时历法与日程仍然可用。聊天卡片和设置页「日历」共用同一块月历，每种天气有一枚动态小图标。发到 Telegram 时，`calendar_show` 的卡片另成一条 HTML 月历（天气用对应表情），模型的文字回复仍走原通道。
 
 牌类（默认关闭）：`card_open`、`card_look`、`card_play`、`card_close`、`card_reset`。可打二十一点、勒杜克扑克、限注德州扑克、UNO（2 至 10 人）和斗地主。规则源是 [RLCard](https://github.com/datamllab/rlcard)（MIT，钉死提交），在设置页下载到数据目录，不随本插件分发，也不运行它的对局或智能体。牌桌在对话右侧；发到 Telegram 时每一步用新图片替换上一张。对手的暗牌在公开前不会出现在工具结果或图片里。
 
@@ -197,7 +214,7 @@ GPT Image 2 生图（「多模态」分组，默认关闭）：在设置页填�
 
 ## 设置页
 
-尚未完成逐项端到端验证的可见功能统一标为「实验性功能」。隐藏功能归为「开发中功能」，默认关闭；构建、单测和设置页验证通过不等于功能已完成端到端验证。
+普通 MCP 工作组件不自动附加成熟度标签，以连接和安装状态说明当前是否可用；明确标为实验性或开发中的组件仍保留相应标注。其他尚未完成逐项端到端验证的可见功能标为「实验性功能」。隐藏功能归为「开发中功能」，默认关闭；没有标签不代表已通过端到端验证。
 
 DSH 设置里的「工作组件」页：首页是功能列表（按分组），行首应用图标、行尾实时状态，点进该项的管理页。
 
@@ -310,19 +327,23 @@ npm run build:desktop  # dotnet publish 到 broker/dist。不进 git，也不进
 
 ### Telegram / QQ 消息携带用户 ID
 
-在「设置 → 工作组件 → 通道 → Telegram / QQ」中，各有一个 **消息携带用户 ID** 开关，位于「启用」下方，默认开启。两通道分别控制，复用原有的 `telegramIncludeMetadataPrefix` / `qqIncludeMetadataPrefix` 设置，已有开关值保留。
+在「设置 → 工作组件 → 通道 → Telegram / QQ」中，各有一个 **私聊消息携带用户 ID** 开关，位于「启用」下方，默认开启。两通道分别控制，复用原有的 `telegramIncludeMetadataPrefix` / `qqIncludeMetadataPrefix` 设置，已有开关值保留。
 
-关闭后，新入站消息仅向模型传递正文和附件：Telegram 不再附加 `[channel=… sender=… message=…]`，QQ 不再附加 `[OpenID 昵称]`。适合不希望身份前缀打断角色扮演的会话。内部仍用真实用户 ID 做权限判断、会话分流和回复路由。此开关不移除用户主动写在正文里的 ID，也不改写历史消息；其他独立功能的提示词注入仍由各自设置控制。保存后通道按现有配置同步机制重新连接。
+关闭后，新入站的私聊消息仅向模型传递正文和附件：Telegram 私聊不再附加 `[channel=… sender=… message=…]`，QQ 私聊不再附加 `[OpenID 昵称]`。群聊始终保留身份前缀，以区分发言人，不受此开关影响。内部仍用真实用户 ID 做权限判断、会话分流和回复路由。此开关不移除用户主动写在正文里的 ID，也不改写历史消息；其他独立功能的提示词注入仍由各自设置控制。保存后通道按现有配置同步机制重新连接。
 
 ### QQ 网络与图片
 
-在「设置 → 工作组件 → 通道 → QQ」中，「使用系统代理」（`qqUseSystemProxy`）默认关闭：QQ 官方令牌与 API 请求直连；开启后沿用宿主当前的代理配置。保存后自动重连 QQ。若出现获取 `access_token` 时 `fetch failed` / `ECONNRESET`，可结合当前网络环境调整此项。该开关与插件的「下载代理」分别控制。
+在「设置 → 工作组件 → 通道 → QQ」中，「私聊预设」和「绑定会话」与 Telegram 一样用下拉框选择。私聊预设从 DSH 智能体预设列表选取，填写后覆盖所选席位上的预设；席位仍提供模型和供应商。会话绑定挂在机器人设置里，改完后点页面底部的「保存」才会生效。
+
+「使用系统代理」（`qqUseSystemProxy`）默认关闭：QQ 官方令牌与 API 请求直连；开启后沿用宿主当前的代理配置。保存后自动重连 QQ。若出现获取 `access_token` 时 `fetch failed` / `ECONNRESET`，可结合当前网络环境调整此项。该开关与插件的「下载代理」分别控制。
 
 QQ 入站图片会保存为图片附件，并按文件内容与文件名识别类型，供支持图片输入的模型使用。仅收到 `[image: 文件名]` 文字不等于模型已获得图片；需同时检查附件下载是否成功及所选模型是否支持图片输入。0.5.1 同时修复了取消并发图片上传时可能导致宿主退出的问题。
 
 ## 按 Agent 预设配置上下文
 
 在「设置 → 工作组件 → 通用 → 预设上下文」中，可分别多选 Agent 预设：
+
+DSH 0.3 的新提示在每步进入会话记录前过滤，发送模型请求前再过滤已有记录。无需重建会话；保存设置后，已打开和后续创建的会话都会按所选预设执行。历史记录中的提示可能仍可见，已选规则会阻止其再次发送给模型。
 
 - 「不注入工作目录的预设」：过滤宿主工作目录快照。
 - 「不注入模型切换提示的预设」：过滤宿主模型切换通知，保留实际模型选择。
@@ -370,9 +391,10 @@ QQ 入站图片会保存为图片附件，并按文件内容与文件名识别�
 
 - **默认关闭**；关闭时不加载任何通道代码。打开「启用」后才动态加载 `lib/channel-telegram.mjs`，在本插件 ctx 下挂一个 fork（channel-core → channel-harness → Telegram 适配器）；关闭开关或插件卸载时随 fork 一起清理（`ctx.effect`）。不直接写会话日志：入站经宿主 `agents` 服务进入会话。
 - **令牌**写进宿主凭据（主机器人默认引用名 `TELEGRAM_BOT_TOKEN`，与 `dsh-telegram-temp` 共用，切换时无需重新填写），不写入本插件设置；`GET /settings` 只回传占位值。卡片下方可以再加机器人（实验性，未验证，不建议使用；功能仍在开发中）：每个机器人单独的令牌、账号标识和预设，各自长轮询。同一个令牌不能给两个机器人用。
-- **会话**按「通道 + 账号 + 聊天」分开。主机器人仍是账号 `main`，原有私聊和群会话不变。你和另一个机器人的私聊是另一条 DSH 会话，并用那个机器人自己的预设；改预设只影响之后新建的会话，已绑定的要在该会话里 `/new`。
+- **会话**按「通道 + 账号 + 聊天」分开。主机器人仍是账号 `main`，原有私聊和群会话不变。你和另一个机器人的私聊是另一条 DSH 会话，并用那个机器人自己的预设；改预设只影响之后新建的会话，已绑定的要在该会话里 `/new`。若在桌面端把已绑定会话改成另一个预设，重启后通道仍按该会话当前预设恢复，不必先在桌面端再发一条消息。
 - **会话绑定与访问策略**沿用 `~/.dsh/dsh-channels`（`bindings.json`、`storage/access/policy/v1/telegram/<账号>`）。卡片填写了所有者用户 ID 时，启动时按卡片给每个正在连接的机器人写入同一份访问策略：私聊白名单为所有者 + 允许的用户；群聊按「群聊 / 群 ID / 群内需要 @ / 群内发言人」写入（默认关闭）。留空所有者则不改已保存的策略。机器人不能自己进群，须由成员添加；默认隐私模式下 Telegram 只推送 @、回复和命令。
 - **代理**：卡片填写的 HTTP 代理只用于访问 `api.telegram.org`；留空沿用宿主与环境变量。
+- **多图相册（实验性）**：Telegram 中一次发送的图片相册会短暂等待约 0.7 秒，按原顺序合成一条 DSH 消息，保留图片说明。同一轮回复的多张图片以相册发送，每组最多 10 张，超过时自动拆组；单图、混合文件和带操作按钮的消息沿用原发送方式。尚未完成真实 Telegram 收发验证。
 - **路由与格式**（迁移自 profile `cordis.patch.yml` 的 channels-harness / channels-telegram）：默认智能体预设、通道级 / 会话级预设覆盖、路由模式、入站元数据前缀、出站格式（默认 HTML）。
 - **冲突保护**：profile 的 bundles 里仍有 `dsh-telegram-temp`（或 `@wsz987/dsh-channels`）、或宿主里已有其他插件提供的 `channels` / `channelControl` 服务时不启动，卡片显示「已由独立插件 dsh-telegram-temp 接管，请先移除该插件」等说明；运行中出现 Telegram 409（同一机器人被别处轮询）时立即停止轮询。
 - **参考源码**：通道实现参考 [wsz987/dsh-channels](https://github.com/wsz987/dsh-channels)（npm：[@wsz987/channel-core](https://www.npmjs.com/package/@wsz987/channel-core) / [channel-harness](https://www.npmjs.com/package/@wsz987/channel-harness) / [channel-telegram](https://www.npmjs.com/package/@wsz987/channel-telegram) / [channel-control](https://www.npmjs.com/package/@wsz987/channel-control)，聚合包 [@wsz987/dsh-channels](https://www.npmjs.com/package/@wsz987/dsh-channels)）；行为对齐独立插件名 dsh-telegram-temp（无单独公开仓库）。完整依赖表见下文「依赖说明」。
@@ -441,6 +463,10 @@ QQ 入站图片会保存为图片附件，并按文件内容与文件名识别�
 
 **Vendor 与补丁（Telegram）：** `vendor/wsz987/<包>` 由 npm 上的 `@wsz987/channel-{core,harness,telegram}@0.5.1` 加上 `vendor/wsz987/patches/*.patch` 生成（`npm run vendor:channels`；`npm run check` 校验）。补丁涵盖长轮询停滞守护、流式正文去重、入站插队、工具结果图片转发等。发布包不携带 `vendor/wsz987/`，只携带已打好补丁的 `lib/channel-telegram.mjs`。细节见上文「通道 · Telegram」与 [NOTICE](./NOTICE)。
 
+### 群聊联机桌面
+
+棋类与牌类共用独立网页服务。程序根据调用来源自动选择展示方式：单聊使用本地面板，群聊生成分享链接。玩家通过链接自动入座并准备，满座或开局后进入的访客自动旁观；手牌仅在本人的网页中显示，刷新可恢复座位。在「游戏 → 联机桌面」配置监听端口（默认 `18789`）及已完成映射的公网地址，保存后可检查连接。配置说明与使用限制见 [联机桌面](docs/online-tables.md)。
+
 ### 牌类
 
 工具是 `card_open`、`card_look`、`card_play`、`card_close`、`card_reset`。`card_open` 的 `game` 可以是 `blackjack`（可省略）、`leduc`、`limit-holdem`、`uno`、`doudizhu`。规则源**不随本仓库或 npm 包分发**。设置页下载 [RLCard](https://github.com/datamllab/rlcard) 的钉死提交 `d7d0a957baf4cc7225a50522adb0164bf130a9d0`（MIT）到 `<数据目录>/cards/src/rlcard/`。一份检出给全部牌类用。许可证必须是声明的那一种，并且属于 MIT、BSD、ISC 或 Apache-2.0；GPL 等 copyleft、多份许可证混在一起、或正文对不上，都会拒绝装载。每种牌再核对自己的规则片段，缺哪一种就只拒绝那一种：
@@ -483,6 +509,27 @@ QQ 入站图片会保存为图片附件，并按文件内容与文件名识别�
 ## 更新日志
 
 按版本从新到旧整理。最新改动见 [CHANGELOG.md](./CHANGELOG.md)；0.5.0 的中文全文保留在 [docs/release/CHANGELOG-0.5.0.md](./docs/release/CHANGELOG-0.5.0.md)。
+
+### 0.5.6（2026-12-17）
+
+- 增加 DSH `0.3.0-rc.3` / `0.3.0-rc.4` 精确版本兼容，通过官方宿主门控、会话、预设上下文、工具发现及隔离 Web 加载验证；工具查询仍遵守当前会话的禁用限制。
+- 修正工作组件成熟度标签；QQ 私聊预设和会话绑定使用下拉框，重启后保留会话已保存的预设。
+- 天气网络失败时直连重试，保留取消操作；ComfyUI 增加通用显存评估说明，清理个人默认值与固定硬件快照。
+
+### 0.5.5（2026-12-15）
+
+- 兼容声明增加精确版本 DSH `0.3.0-rc.2`；通过官方宿主门控、隔离 Web 加载及会话、工具和通道回复验证，不扩大到未验证的后续版本。
+- 修复 DSH 0.3 通道回复结束时读取已移除的 `Session.events` 导致宿主退出：改用异步 `readEvents()`，同步更新退出时的回复恢复，并记录异步终结错误，兼容旧版事件读取方式。
+- Telegram / QQ 的「消息携带用户 ID」开关改为仅影响私聊；群聊始终保留身份前缀，避免无法区分发言人。
+- 修复工具查询遇到“网页、浏览器、桌面”等关键词时直接加入整组工具的问题：自然语言需求交给模型筛选，默认最多返回 3 个；精确服务组名仍可展开整组，筛选失败时才使用有限的关键词兜底。
+- Telegram 收发支持多图相册（实验性）：入站相册合成一条会话消息，出站多图按每组最多 10 张发送；真实通道收发待验证。
+- UNO 工具结果增加明确牌名，区分普通数字牌 `b-2` 与罚摸牌 `b-draw_2`，避免模型把数字 2 说成 +2；规则结算与存档编码保持兼容。
+- 修复 DSH 0.3 启用牌类等功能后 `find_tools` 返回空目录：适配新的会话级 `getAll(scope)` 工具注册表及执行宿主的定义来源，保留旧版读取方式与当前会话的工具限制。
+- 适配 DSH 0.3 的模型切换提示生成顺序：在 Agent 初始化完成后安装会话级拦截，阻止所选预设的新提示写入记录，并保留历史请求过滤；覆盖已打开会话及后续创建的会话。
+- 默认在 DeepSeek 模型菜单补上实验性的「Off（关闭思考）」：仅宿主隐藏该选项且模型声明支持时显示，点击后通过宿主接口设置当前会话，保留其他推理强度选项；加载插件不改变当前选择。
+- 按版本列出 DSH 兼容声明、发布状态与验证范围。
+- 新增 DSH 0.3.0-rc.1 默认 JSONL 环境兼容，保留精确的 0.2.2-rc.5 声明。
+- 物理撤回及自动回撤前核对宿主存储位置；SQLite 或定位不一致时拒绝修改记录。
 
 ### 0.5.4（正式版，2026-12-13）
 

@@ -1,5 +1,5 @@
 /**
- * 沉浸工具（door + 后台助手）：让「纯对话」预设（默认 qq-bare）的角色在不跳戏的前提下用上全部工具。
+ * 沉浸工具（door + 后台助手）：让显式选中的纯对话预设在不跳戏的前提下使用工具。
  *
  *   所有者前台 —— 请求里是 find_tools，加上它钉选过的功能（下一步直接调用），以及点名保留的少数工具。
  *                  不再把差事交给后台助手干等。调用过程仍对聊天对方隐藏（见 channels/process-hide.mjs）。
@@ -58,8 +58,8 @@ export function immersiveSettings(cfg) {
   else keepList = parseNameList(keepRaw)
   return {
     enabled: c.immersiveEnabled === true,
-    presets: new Set(presetList.length ? presetList : ['qq-bare']),
-    helperPreset: String(c.immersiveHelperPreset ?? '').trim() || 'qq-tools-only',
+    presets: new Set(presetList),
+    helperPreset: String(c.immersiveHelperPreset ?? '').trim(),
     keep: new Set(keepList),
     hint: resolveHint(c.immersiveHint),
     timeoutMs: clampInt(c.immersiveErrandTimeoutSec, 10, 600, 90) * 1000,

@@ -4,6 +4,42 @@ import { createPinStore } from './pins.mjs'
 import { createSessionFindTools } from './find-tools.mjs'
 import { selectExposedTools, VERTEX_FUNCTION_DECLARATIONS_CAP } from './expose.mjs'
 import { mcpServerOf } from './scenes.mjs'
+import { createCardsTools } from '../cards/tools.mjs'
+import { toolCatalog } from '../tool-catalog.mjs'
+import { listCatalog } from '../chatroom/tool-selector.mjs'
+
+it('DSH 0.3 getAll lets the reported card-game query discover enabled card tools', async () => {
+  const agent = { id: 'card-player' }
+  const cards = createCardsTools()
+  const registry = { getAll(scope) { assert.equal(scope, agent); return cards } }
+  const owned = new Set(cards.map(t => t.name))
+  const finder = createSessionFindTools({ getTools: () => registry, pins: createPinStore(),
+    getOwnedNames: (scope) => { assert.equal(scope, agent); return owned } })
+  const result = await finder.execute({ query: 'play a card game with the user, deal cards, poker deck' }, { agent })
+  assert.equal(result.ok, true)
+  assert.ok(result.tools.includes('card_play'))
+  const exact = await finder.execute({ query: 'card_open' }, { agent })
+  assert.deepEqual(exact.tools, ['card_open'])
+  assert.equal(listCatalog(registry, agent).length, 5)
+})
+
+it('getAll empty and denied scopes never fall back to an unrestricted legacy catalog', async () => {
+  const agent = { id: 'restricted' }
+  for (const denied of [false, true]) {
+    const registry = {
+      getAll(scope) { assert.equal(scope, agent); if (denied) throw Error('registry unavailable'); return [] },
+      schemas() { assert.fail('must not bypass scope through old API') },
+      view() { assert.fail('must not bypass scope through old API') },
+    }
+    if (denied) assert.throws(() => toolCatalog(registry, agent), /unavailable/)
+    else assert.deepEqual(toolCatalog(registry, agent), [])
+    assert.deepEqual(listCatalog(registry, agent), [])
+    const finder = createSessionFindTools({ getTools: () => registry, pins: createPinStore() })
+    const result = await finder.execute({ query: 'card_open' }, { agent })
+    assert.equal(result.ok, false)
+    assert.match(result.text, /catalog is empty or unreadable/)
+  }
+})
 
 function mockTools(entries) {
   return {
@@ -15,7 +51,84 @@ function mockTools(entries) {
   }
 }
 
-describe('find_tools scene suite expand', () => {
+function semanticFinder(catalog, response, { allow, pins = createPinStore() } = {}) {
+  const requests = []
+  const tool = createSessionFindTools({ pins, allow,
+    getTools: () => mockTools(catalog), getSessionId: () => 'semantic',
+    getFinder: () => ({ provider: 'test', model: 'test' }),
+    getLlm: () => ({ async *stream(request) {
+      requests.push(request)
+      if (response instanceof Error) throw response
+      yield { type: 'text-delta', text: JSON.stringify({ tools: response, reason: 'capability match' }) }
+    } }),
+  })
+  return { tool, requests, pins }
+}
+
+it('reported Chinese video/browser query invokes semantic selection instead of pinning 45 Chrome tools', async () => {
+  const query = '打开网页链接 观看视频 浏览器 抓取视频内容'
+  const chrome = Array.from({ length: 45 }, (_, i) => ({ name: 'mcp__chrome__debug_' + i, description: 'Browser memory debugging' }))
+  const videos = [
+    { name: 'watch_video', description: 'Watch video content from a link and answer questions' },
+    { name: 'describe_video', description: 'Describe a video' },
+  ]
+  const f = semanticFinder([...chrome, ...videos], ['watch_video'])
+  const result = await f.tool.execute({ query })
+  assert.equal(f.requests.length, 1)
+  assert.ok(f.requests[0].messages[0].content[0].text.includes(query))
+  assert.deepEqual(result.tools, ['watch_video'])
+  assert.deepEqual(f.pins.list('semantic'), ['watch_video'])
+  assert.ok(result.scenes.includes('browser'))
+})
+
+it('semantic browser selection stays bounded, including overlong and invalid model output', async () => {
+  const names = ['navigate', 'click', 'type', 'scroll', 'screenshot'].map(n => 'mcp__chrome__' + n)
+  const f = semanticFinder(names.map(name => ({ name })), [...names, 'invented_tool'])
+  const result = await f.tool.execute({ query: 'browser chrome navigate click type screenshot' })
+  assert.deepEqual(result.tools, names.slice(0, 3))
+  assert.equal(f.requests.length, 1)
+})
+
+it('a successful semantic no-match is not replaced by keyword matches or existing pins', async () => {
+  const name = 'mcp__chrome__click', pins = createPinStore()
+  pins.add('semantic', [name])
+  const f = semanticFinder([{ name }], [], { pins })
+  const result = await f.tool.execute({ query: 'browser chrome click video', agent: {} })
+  assert.deepEqual(result.tools, [])
+  assert.match(result.text, /No suitable tools/)
+})
+
+it('failed semantic selection uses bounded fallback and preserves permission checks', async () => {
+  const names = ['navigate', 'click', 'type', 'scroll'].map(n => 'mcp__chrome__' + n)
+  const denied = 'mcp__chrome__click'
+  const f = semanticFinder(names.map(name => ({ name })), Error('unavailable'), { allow: name => name !== denied })
+  const result = await f.tool.execute({ query: 'browser chrome navigation' })
+  assert.equal(f.requests.length, 1)
+  assert.ok(result.tools.length <= 3)
+  assert.ok(!result.tools.includes(denied))
+  assert.ok(result.denied.includes(denied))
+  assert.match(result.text, /lexical scene fallback/)
+})
+
+it('exact Chrome namespace still expands intentionally without invoking the selector', async () => {
+  const names = Array.from({ length: 45 }, (_, i) => 'mcp__chrome__tool_' + i)
+  const f = semanticFinder(names.map(name => ({ name })), Error('must not call'))
+  const result = await f.tool.execute({ query: 'mcp__chrome' })
+  assert.equal(f.requests.length, 0)
+  assert.equal(result.tools.length, 45)
+  assert.match(result.text, /exact group: chrome/)
+})
+
+it('semantic selection cannot pin a denied tool', async () => {
+  const name = 'watch_video'
+  const f = semanticFinder([{ name, description: 'Watch video from a browser link' }], [name], { allow: () => false })
+  const result = await f.tool.execute({ query: '观看网页视频' })
+  assert.deepEqual(result.tools, [])
+  assert.deepEqual(result.denied, [name])
+  assert.deepEqual(f.pins.list('semantic'), [])
+})
+
+describe('find_tools capability selection', () => {
   it('exact proactive tool names bypass the LLM instead of selecting errand', async () => {
     const pins = createPinStore()
     const tool = createSessionFindTools({
@@ -57,7 +170,7 @@ describe('find_tools scene suite expand', () => {
     for (const name of browser) assert.ok(pins.list('notify').includes(name))
   })
 
-  it('browser chrome pins full chrome preferServers suite, not lexical top-3', async () => {
+  it('browser chrome without a selector falls back to at most three tools', async () => {
     const pins = createPinStore()
     const catalog = [
       { name: 'bash', description: 'shell' },
@@ -80,23 +193,14 @@ describe('find_tools scene suite expand', () => {
     })
     const result = await tool.execute({ query: 'browser chrome' }, {})
     assert.equal(result.ok, true)
-    assert.match(String(result.text || ''), /scene suite expand/i)
+    assert.match(String(result.text || ''), /lexical scene fallback/i)
     assert.ok(result.scenes?.includes('browser'))
-    const expected = [
-      'mcp__chrome-devtools__evaluate',
-      'mcp__chrome__click',
-      'mcp__chrome__navigate',
-      'mcp__chrome__screenshot',
-      'mcp__chrome__scroll',
-      'mcp__chrome__type',
-    ]
-    assert.deepEqual([...result.tools].sort(), expected)
-    assert.ok(result.tools.length > 3, 'must bypass maxPerFind=3')
+    assert.equal(result.tools.length, 3)
     assert.ok(!result.tools.includes('bash'))
     assert.ok(!result.tools.includes('mcp__windows__powershell'))
     assert.ok(!result.tools.includes('mcp__desktop__click'))
     const listed = pins.list('test-session')
-    for (const n of expected) assert.ok(listed.includes(n), 'pin missing ' + n)
+    assert.deepEqual(listed, result.tools)
   })
 
   it('non-scene query still respects maxPerFind via lexical fallback', async () => {
@@ -284,7 +388,7 @@ describe('find_tools exact group name', () => {
     for (const n of gamma.result.omitted) assert.ok(!held.includes(n))
   })
 
-  it('browser chrome still expands the scene suite', async () => {
+  it('mentioning browser chrome never expands an entire scene suite', async () => {
     const catalog = [
       { name: 'mcp__chrome__navigate', description: 'nav' },
       { name: 'mcp__chrome__click', description: 'click' },
@@ -292,9 +396,8 @@ describe('find_tools exact group name', () => {
       { name: 'mcp__windows__powershell', description: 'ps' },
     ]
     const { result } = await find(catalog, { query: 'browser chrome' })
-    assert.match(result.text, /scene suite expand/i)
-    assert.ok(result.tools.includes('mcp__chrome__navigate'))
-    assert.ok(result.tools.includes('mcp__chrome-devtools__evaluate'))
+    assert.ok(!/scene suite expand/i.test(result.text))
+    assert.ok(result.tools.length <= 3)
     assert.ok(!result.tools.includes('mcp__windows__powershell'))
   })
 })

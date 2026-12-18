@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import {
   noteCwdOptOut,
   onCwdAssemble,
+  onPresetPreStep,
   resetCwdOptOutSessions,
   stripCwdMessages,
   wrapSystemPromptForCwd,
@@ -22,6 +23,28 @@ const cleared = {
   content: [{ type: 'text', text: '<system-reminder>\nCurrent runtime context: none. Earlier runtime-context snapshots no longer apply.\n</system-reminder>' }],
   source: { kind: 'runtime-context', form: 'snapshot', sections: [] },
 }
+
+test('DSH session-only assembly filters cwd and tools and remembers model notice policy', async () => {
+  configureCwdPolicy({ toolFreePresets: 'compatibility-test' })
+  const live = { ...session('direct-session'), header: { agentPreset: 'compatibility-test' } }
+  const direct = { session: live, scope: live }
+  const prompt = {
+    async assemble(context) {
+      assert.equal(context, direct)
+      return { contexts: [cwd], tools: [{ name: 'find_tools' }] }
+    },
+    refreshContext(assembly) { return { ...assembly, contexts: [cwd] } },
+  }
+  wrapSystemPromptForCwd(prompt)
+  const assembled = await prompt.assemble(direct)
+  assert.deepEqual(assembled.contexts, [])
+  assert.deepEqual(assembled.tools, [])
+  const refreshed = prompt.refreshContext(assembled, direct)
+  assert.deepEqual(refreshed.contexts, [])
+  assert.deepEqual(stripCwdMessages({ sessionId: live.id, messages: [reminder,
+    { role: 'user', source: { kind: 'model-selection' }, content: [] }] }), [])
+  unwrapSystemPromptForCwd(prompt)
+})
 
 function session(id, events = []) {
   const bySeq = new Map(events.map((event) => [event.seq, event]))
@@ -111,6 +134,32 @@ test('request admission cannot restore required cwd for first50, including exist
 })
 
 beforeEach(() => configureCwdPolicy({ cwdOptOutPresets: 'example_persona example_persona-chat guest claude chatgpt gemini grok', toolFreePresets: 'first50-find-tools' }))
+
+test('pre-step removes newly generated notices before admission while preserving literal user text', async () => {
+  const live = { id: 'before-admission', header: { agentPreset: 'first50-find-tools' } }
+  const payload = { agent: { session: live }, signal: new AbortController().signal }
+  const literal = { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '[model changed: a to b]' }] }
+  const notice = { ...literal, source: { kind: 'model-selection', form: 'notice' } }
+  const decision = Object.freeze({ kind: 'enter', messages: Object.freeze([literal, notice, reminder]), marker: 'preserve' })
+  const filtered = await onPresetPreStep(payload, async () => decision)
+  assert.deepEqual(filtered.messages, [literal])
+  assert.equal(filtered.marker, 'preserve')
+  assert.equal(decision.messages.length, 3)
+  live.header.agentPreset = 'normal'
+  assert.equal(await onPresetPreStep(payload, async () => decision), decision)
+  assert.equal(stripCwdMessages({ sessionId: live.id, messages: decision.messages }), null)
+})
+
+test('pre-step retains rejections, aborted decisions and independently allowed context', async () => {
+  configureCwdPolicy({ modelNoticeOptOutPresets: 'model-only' })
+  const payload = { session: { id: 'model-only', header: { agentPreset: 'model-only' } } }
+  const notice = { role: 'user', source: { kind: 'model-selection' }, content: [] }
+  const accepted = { kind: 'enter', messages: [notice, reminder] }
+  assert.deepEqual((await onPresetPreStep(payload, async () => accepted)).messages, [reminder])
+  const rejected = { kind: 'reject' }
+  assert.equal(await onPresetPreStep(payload, async () => rejected), rejected)
+  assert.equal(await onPresetPreStep({ ...payload, signal: { aborted: true } }, async () => accepted), accepted)
+})
 
 test('final assembly strips required cwd even without a refresh and filters historical model notices', async () => {
   const actual = { ...session('regression'), header: { agentPreset: 'lingsnow' }, snapshotEvents: () => [

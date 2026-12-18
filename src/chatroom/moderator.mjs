@@ -29,6 +29,7 @@
 import { buildPrompt } from './transcript.mjs'
 import { parseCompactCommand } from './directives.mjs'
 import { PASS_TOKEN, isPass, stripSelfPrefix, parseHandoff, firstNamedSeat, parseOwnerCommand, parseCursorDirective, parseStaleDecision, findSeat } from './directives.mjs'
+import { TABLE_CHAT_INSTRUCTION } from '../online/chat.mjs'
 import { createTask, nextSpeaker, recordTurn, extendBudget, setMain, staleness } from './scheduler.mjs'
 import { CURSOR_TOOL, CURSOR_TOOL_NAME, normalizeHandoffArgs, jsonSafe, toolSummaryLine, briefRelayLine, cursorDeeplink, cursorReport, cursorStepTracker, isBriefContinuable } from './cursor.mjs'
 import { isOwnerMessage } from './tool-gate.mjs'
@@ -237,7 +238,7 @@ export function truncationNote(seat, out, maxTokens) {
   return `${seat?.name || '成员'} 的输出达到长度上限（${capText}）被截断${dropped ? `，${dropped} 个工具调用未执行` : '，可能有工具调用未执行'}。如经常出现，可在聊天室设置中调高「单次输出上限」（0 或不填表示不设上限）。`
 }
 
-export function createModerator({ store, getRoomConfig, resolvePersona = () => '', call, emit = () => {}, tg = noopTg, runCursor, toolkit = null, isVision = async () => false, onVisionRejected = () => {}, saveRoomControl = null, games = null, logCall = null, pendingDescriptions = null, presetNames = null, now = () => Date.now(), streamRetryMs = STREAM_DROP_RETRY_MS, ensureContext = null, compactContext = null, contextWindowOf = null, resolveMcInfo = null }) {
+export function createModerator({ store, getRoomConfig, resolvePersona = () => '', call, emit = () => {}, tg = noopTg, runCursor, toolkit = null, isVision = async () => false, onVisionRejected = () => {}, saveRoomControl = null, games = null, logCall = null, pendingDescriptions = null, presetNames = null, now = () => Date.now(), streamRetryMs = STREAM_DROP_RETRY_MS, ensureContext = null, compactContext = null, contextWindowOf = null, resolveMcInfo = null, onTableReply = null }) {
   /** 调试日志（只记元数据）；失败不影响聊天。 */
   const logStep = (x) => { try { void Promise.resolve(logCall?.(x)).catch(() => {}) } catch {} }
   /** 调用一次模型并记日志；截断丢工具时写一条只给所有者看的系统提示。 */
@@ -297,6 +298,7 @@ export function createModerator({ store, getRoomConfig, resolvePersona = () => '
     return (prompt?.realImages || []).includes(id)
   }
   const runs = new Map() // roomId → { controller, seatId, promise, pendingUser }
+  const tableChatRuns = new Set()
   const tasks = new Map() // roomId → task
   const cursorRuns = new Map() // roomId → { controller, briefId, cancelled, card, promise }
   // 失败后「暂时离开」机制已停用（仍保留 Map，避免旧路径引用）；失败仅提示，席位下轮照常
@@ -695,12 +697,12 @@ export function createModerator({ store, getRoomConfig, resolvePersona = () => '
    * 墙钟 wallClockMin 分钟后要求收尾；「停止」= 中止 controller。cursor_handoff 调用原样收集，循环结束后交给 submitBrief。
    * 工具结果写入房间（kind 'tool'，全文存文件，消息带预览），本循环内则以 tool-result 块回传给调用者本人。
    */
-  async function toolLoop(roomId, seat, cfg, controller, task, buf = newTurnBuffer(), { gameTurn = false, extraUser } = {}) {
+  async function toolLoop(roomId, seat, cfg, controller, task, buf = newTurnBuffer(), { gameTurn = false, extraUser, tableChat = false } = {}) {
     const tc = toolCfg(cfg)
     const owner = task?.owner !== false
     const useTools = toolsOn(cfg)
     const cursorTools = seat.leader && runCursor ? [CURSOR_TOOL] : []
-    if (!useTools) return generate(roomId, seat, cfg, controller, task, { extraUser, tools: cursorTools.length ? cursorTools : undefined, ensure: !gameTurn })
+    if (tableChat || !useTools) return generate(roomId, seat, cfg, controller, task, { extraUser, tools: tableChat ? undefined : (cursorTools.length ? cursorTools : undefined), ensure: !gameTurn && !tableChat })
     let vision = await visionOf(seat)
     // 历史快照：循环中写进房间的工具消息已作为 tool-result 回传，重建提示词时不能再出现一次
     const snapshot = await store.readMessages(roomId)
@@ -904,8 +906,8 @@ export function createModerator({ store, getRoomConfig, resolvePersona = () => '
   /** 一个 AI 回合。返回 { outcome: 'spoke'|'pass'|'error'|'dropped'|'redirect'|'stopped', handoffTo?, counted } */
   async function speak(roomId, seat, cfg, controller, task, opts = {}) {
     const run = runs.get(roomId)
-    const turn = newTurnControl(controller, { gameTurn: !!opts.gameTurn })
-    if (run) run.turn = turn
+    const turn = newTurnControl(controller, { gameTurn: !!opts.gameTurn || !!opts.tableChat })
+    if (run && !opts.detach) run.turn = turn
     try { return await speakTurn(roomId, seat, cfg, controller, turn, task, opts) } finally {
       turn.dispose()
       if (run && run.turn === turn) run.turn = null
@@ -915,7 +917,7 @@ export function createModerator({ store, getRoomConfig, resolvePersona = () => '
   function noteInterrupted(roomId, seat, task) {
     emit(roomId, { type: 'turn-interrupted', seatId: seat?.id || '', name: seat?.name || '', model: seat?.model || '', task: task?.id || '', at: new Date(now()).toISOString() })
   }
-  async function speakTurn(roomId, seat, cfg, controller, turn, task, { gameTurn = false, extraUser } = {}) {
+  async function speakTurn(roomId, seat, cfg, controller, turn, task, { gameTurn = false, extraUser, tableChat = false } = {}) {
     const run = runs.get(roomId)
     if (run) run.seatId = seat.id
     // Rolling context compress: checked per request in toolLoop / generate (ensureForRequest), sized by what this member actually sends.
@@ -933,7 +935,7 @@ export function createModerator({ store, getRoomConfig, resolvePersona = () => '
       stepTimer.unref?.()
     }
     try {
-      out = await toolLoop(roomId, seat, cfg, turn.ctl, task, buf, { gameTurn, extraUser })
+      out = await toolLoop(roomId, seat, cfg, turn.ctl, task, buf, { gameTurn, extraUser, tableChat })
     } catch (e) {
       // 只有用户「停止」（本房间的 controller 被中止）才算停止；服务商自己中断 / 超时按失败处理
       if (controller.signal.aborted) {
@@ -998,13 +1000,13 @@ export function createModerator({ store, getRoomConfig, resolvePersona = () => '
     if (text && !isPass(text)) {
       // 思考过程：只随正式写入的回复保存到 thinking.jsonl（消息上只记字数）；失败 / 被打断 / 停止 / 跳过 / 撤回的回合都不保存
       const thinking = String(out.reasoning || '').trim()
-      const saved = await appendAndEmit(roomId, { ...base, text, status: 'ok', basedOn, usage: out.usage, ...(handoff.seat ? { handoffTo: handoff.seat.id } : {}), ...(thinking ? { thinkingChars: thinking.length } : {}) }, { relaySeat: seat })
+      const saved = await appendAndEmit(roomId, { ...base, text, status: 'ok', basedOn, usage: out.usage, ...(handoff.seat ? { handoffTo: handoff.seat.id } : {}), ...(thinking ? { thinkingChars: thinking.length } : {}) }, { relaySeat: seat, relay: tableChat ? false : true })
       if (thinking && typeof store.appendThinking === 'function') { try { await store.appendThinking(roomId, saved.id, thinking) } catch {} }
     }
     for (const tc of toolCalls) await submitBrief(roomId, seat, tc.arguments, cfg)
     if (directive?.args) await submitBrief(roomId, seat, directive.args, cfg)
     else if (directive && directive.error) await submitBrief(roomId, seat, '{bad', cfg)
-    return { outcome: 'spoke', handoffTo: handoff.seat?.id }
+    return { outcome: 'spoke', handoffTo: handoff.seat?.id, text }
   }
 
   /** 预算用尽：不请任何 AI 汇报（AI 看不到预算），只发一条系统提示（界面 + Telegram 群；系统消息不进入 AI 的提示词）。 */
@@ -1569,7 +1571,8 @@ export function createModerator({ store, getRoomConfig, resolvePersona = () => '
     if (event.type === 'open') {
       games.clear(roomId)
       const view = event.view
-      for (const name of view?.waiting || []) await system(roomId, `${name}，请回复「入座」加入这局${view.label || '牌'}。`)
+      if (view?.online?.shareUrl) await system(roomId, `${view.label || '牌桌'}已创建，点击链接入座并准备；满座后旁观：${view.online.shareUrl}`, { game: true })
+      else for (const name of view?.waiting || []) await system(roomId, `${name}，请回复「入座」加入这局${view.label || '牌'}。`)
       const snap = games.snapshot(roomId)
       if (snap.active && !snap.waiting && !snap.paused && snap.actor?.kind === 'ai' && snap.actor.memberId) ensureLoop(roomId)
       return
@@ -1606,7 +1609,8 @@ export function createModerator({ store, getRoomConfig, resolvePersona = () => '
       if (event.type === 'open') {
         games.clear(roomId)
         const view = event.view
-        for (const s of view?.seats || []) {
+        if (view?.online?.shareUrl) await system(roomId, `${view.label || '棋桌'}已创建，点击链接入座并准备；满座后旁观：${view.online.shareUrl}`, { game: true })
+        for (const s of view?.online ? [] : (view?.seats || [])) {
           if (s.status === 'pending') await system(roomId, `${s.name}，请回复「入座」加入这局${view.label || '棋'}。`)
         }
         const snap = games.snapshot(roomId)
@@ -1639,5 +1643,55 @@ export function createModerator({ store, getRoomConfig, resolvePersona = () => '
     }
   }
 
-  return { post, start, stop, stopAll, status, executeBrief, cancelBrief, recoverCursorRuns, tasks, noteBoard, restoreCards, userBin, patchAttachment }
+  function tableAiIds(view) {
+    return [...(view?.seats || []), ...(view?.occupants || [])].filter((seat) => seat?.kind === 'ai' && seat.memberId).map((seat) => seat.memberId)
+  }
+
+  function pickTableSeat(roomId, cfg, summary) {
+    const enabled = (cfg.seats || []).filter((seat) => seat.enabled !== false)
+    const named = firstNamedSeat(summary, enabled)
+    if (named) return named
+    const snap = games?.snapshot?.(roomId)
+    const actorId = snap?.actor?.kind === 'ai' ? snap.actor.memberId : ''
+    const ids = [actorId, ...tableAiIds(snap?.view)].filter(Boolean)
+    for (const id of ids) {
+      const seat = enabled.find((item) => item.id === id)
+      if (seat) return seat
+    }
+    return findSeat(enabled, cfg.defaultMain) || enabled[0] || null
+  }
+
+  function tableChatBusy(roomId) {
+    return tableChatRuns.has(roomId) || runs.has(roomId)
+  }
+
+  /** 牌桌闲聊：写入房间，只请一位成员，可保持沉默。对局或讨论进行中不插话。 */
+  async function noteTableChat(roomId, summary) {
+    const text = String(summary || '').trim()
+    if (!text) return { ok: false }
+    if (tableChatBusy(roomId)) return { deferred: true }
+    tableChatRuns.add(roomId)
+    try {
+      const cfg = await getRoomConfig(roomId)
+      await appendAndEmit(roomId, {
+        kind: 'user',
+        speaker: { id: 'table', name: '牌桌' },
+        owner: false,
+        source: 'table',
+        text: text.slice(0, 4000),
+      }, { relay: false })
+      const seat = pickTableSeat(roomId, cfg, text)
+      if (!seat) return { ok: true, spoke: false }
+      const task = { id: 'table-chat', owner: false, source: 'table', main: seat.id, tableChat: true }
+      const got = await speak(roomId, seat, cfg, new AbortController(), task, { detach: true, tableChat: true, extraUser: TABLE_CHAT_INSTRUCTION })
+      if (got.outcome === 'spoke' && got.text && typeof onTableReply === 'function') {
+        try { onTableReply(roomId, seat.name, got.text) } catch { /* 桌面回写失败不影响房间记录 */ }
+      }
+      return { ok: true, spoke: got.outcome === 'spoke', text: got.outcome === 'spoke' ? got.text : '' }
+    } finally {
+      tableChatRuns.delete(roomId)
+    }
+  }
+
+  return { post, start, stop, stopAll, status, executeBrief, cancelBrief, recoverCursorRuns, tasks, noteBoard, restoreCards, userBin, patchAttachment, noteTableChat, tableChatBusy }
 }

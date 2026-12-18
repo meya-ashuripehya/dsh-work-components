@@ -13,7 +13,13 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const problems = []
 
 try {
-  execFileSync(process.execPath, ['--test', join(root, 'scripts', 'package-contract.test.mjs'), join(root, 'src', 'feature-policy.test.mjs'), join(root, 'src', 'channels', 'privacy-defaults.test.mjs')], { stdio: 'pipe' })
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'online', 'online.test.mjs')], { stdio: 'pipe' })
+} catch (error) {
+  problems.push('online tables failed:\n' + String(error.stdout || error.stderr || error.message))
+}
+
+try {
+  execFileSync(process.execPath, ['--test', join(root, 'scripts', 'package-contract.test.mjs'), join(root, 'src', 'feature-policy.test.mjs'), join(root, 'src', 'channels', 'privacy-defaults.test.mjs'), join(root, 'src', 'components', 'comfyui', 'guidance.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('package contract failed:\n' + String(error.stdout || error.stderr || error.message))
 }
@@ -76,6 +82,9 @@ if (existsSync(join(root, 'lib', 'channel-telegram.mjs'))) {
   for (const key of ['telegramProactiveSendEnabled', 'telegramProactiveSendAllowlist', 'qqProactiveSendEnabled', 'qqProactiveSendAllowlist']) {
     if (!client.includes(`key: "${key}"`)) problems.push(`lib/client.js lacks INPUT_FIELDS entry ${key}`)
   }
+  if (!client.includes('key: "qqPreset", label: "私聊预设", type: "dshpreset"')) problems.push('lib/client.js QQ 私聊预设 must be a DSH preset dropdown')
+  if (/key: "qqPreset"[^\n]*type: "text"/.test(client)) problems.push('lib/client.js QQ 私聊预设 must not be a text field')
+  if (!client.includes('panel: "qq-ai"') || !client.includes('buildChannelBindingsPanel(host, "qq", "main")')) problems.push('lib/client.js QQ 绑定会话 must sit in the AI section with the shared session dropdown')
 }
 
 // 主动发送：开关、白名单、Telegram 绑定选账号、预设可见性、文件出站（node:test，模拟出站）。
@@ -90,6 +99,20 @@ try {
   execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'qq', 'owner-gate.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('src/channels/qq/owner-gate.test.mjs failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 20).join('\n'))
+}
+
+// QQ 私聊预设覆盖席位上的 preset，席位仍提供模型和供应商。
+try {
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'qq', 'accounts.test.mjs')], { stdio: 'pipe' })
+} catch (error) {
+  problems.push('src/channels/qq/accounts.test.mjs failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 20).join('\n'))
+}
+
+// 已绑定会话在桌面端改过预设后，重启仍按会话自己的预设恢复，不能要求先从桌面端发一条消息。
+try {
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'resume-persisted-preset.test.mjs')], { stdio: 'pipe' })
+} catch (error) {
+  problems.push('src/channels/resume-persisted-preset.test.mjs failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 20).join('\n'))
 }
 
 const lock = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8'))
@@ -259,7 +282,7 @@ try {
 
 // Google/Vertex tool-cap: discovery selection + prepared.stream wrap (node:test).
 try {
-  execFileSync(process.execPath, ['--test', join(root, 'src', 'google-tool-cap', 'expose.test.mjs'), join(root, 'src', 'google-tool-cap', 'wrap.test.mjs'), join(root, 'src', 'google-tool-cap', 'scenes.test.mjs'), join(root, 'src', 'google-tool-cap', 'groups.test.mjs'), join(root, 'src', 'google-tool-cap', 'find-tools.test.mjs'), join(root, 'src', 'google-tool-cap', 'selector-hints.test.mjs'), join(root, 'src', 'chatroom', 'group-suite.test.mjs')], { stdio: 'pipe' })
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'google-tool-cap', 'expose.test.mjs'), join(root, 'src', 'google-tool-cap', 'wrap.test.mjs'), join(root, 'src', 'google-tool-cap', 'scenes.test.mjs'), join(root, 'src', 'google-tool-cap', 'groups.test.mjs'), join(root, 'src', 'google-tool-cap', 'find-tools.test.mjs'), join(root, 'src', 'google-tool-cap', 'ownership.test.mjs'), join(root, 'src', 'google-tool-cap', 'discovery.test.mjs'), join(root, 'src', 'google-tool-cap', 'selector-hints.test.mjs'), join(root, 'src', 'chatroom', 'group-suite.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('src/google-tool-cap failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 12).join('\n'))
 }
@@ -270,7 +293,7 @@ try {
   problems.push('src/immersive failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^\s*not ok|Error|assert/i.test(l)).slice(0, 20).join('\n'))
 }
 // Telegram 通道：群消息映射、授权用户工具闸门、群聊预设路由（node:test）。
-for (const file of ['group-inbound.test.mjs', 'owner-gate.test.mjs', 'accounts.test.mjs', 'group-conflict.test.mjs', 'dm-pending.test.mjs']) {
+for (const file of ['albums.test.mjs', 'group-inbound.test.mjs', 'owner-gate.test.mjs', 'accounts.test.mjs', 'group-conflict.test.mjs', 'dm-pending.test.mjs']) {
   try {
     execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'telegram', file)], { stdio: 'pipe' })
   } catch (error) {
@@ -328,7 +351,7 @@ try {
 
 // Gemini / Vertex：宿主 llm.stream / prepareCall 上折叠元组 items（node:test）。
 try {
-  execFileSync(process.execPath, ['--test', join(root, 'src', 'chatroom', 'schema-sanitize.test.mjs'), join(root, 'src', 'google-schema', 'wrap.test.mjs')], { stdio: 'pipe' })
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'chatroom', 'schema-sanitize.test.mjs'), join(root, 'src', 'google-schema', 'wrap.test.mjs'), join(root, 'src', 'host-context', 'cwd.test.mjs'), join(root, 'src', 'host-context', 'tool-free.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('google schema sanitize tests failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 12).join('\n'))
 }
@@ -353,7 +376,7 @@ try {
 
 // 通道身份开关：真实入站转换保持正文、附件和内部路由身份。
 try {
-  execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'message-identity.test.mjs')], { stdio: 'pipe' })
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'message-identity.test.mjs'), join(root, 'src', 'channels', 'session-events.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('src/channels/message-identity.test.mjs failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 20).join('\n'))
 }
@@ -376,7 +399,7 @@ try {
 
 // 采样：最终 Messages body、留空、原值冲突、会话隔离、持久化、非法值，以及客户端校验与模型旁 slot。
 try {
-  execFileSync(process.execPath, ['--test', join(root, 'src', 'session-controls', 'sampling.test.mjs')], { stdio: 'pipe' })
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'session-controls', 'sampling.test.mjs'), join(root, 'src', 'session-controls', 'reasoning-off.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('src/session-controls/sampling.test.mjs failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 30).join('\n'))
 }

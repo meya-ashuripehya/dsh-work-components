@@ -1,3 +1,4 @@
+import { onlineInfo, publicBaseUrl, registerOnline, removeOnline, resolveDisplay } from '../online/registry.mjs'
 import { defineTool } from '../../vendor/dsh-tools/schema.js'
 import { BoardError } from './errors.mjs'
 import { playerName } from './names.mjs'
@@ -26,7 +27,9 @@ function keyFrom(exec, origin) {
 
 function callerOf(exec) {
   const caller = exec?.game?.caller
-  return caller?.memberId ? caller : undefined
+  if (caller?.memberId) return caller
+  const origin = telegramOriginFor(exec?.agent?.id)
+  return origin?.conversationType === 'group' ? { memberId: exec.agent.id } : undefined
 }
 
 function refuseOpen(exec) {
@@ -45,7 +48,7 @@ export function createBoardsTools(options = {}) {
 
   const openTool = defineTool({
     name: 'board_open',
-    description: 'Open a board for this room or session. game is xiangqi, chess, gomoku, or go. Without seats, aiSide is the side you (the single AI) play and the human takes the other side; only one game per room or session. In a chatroom, pass seats: one entry per side, kind "ai" with memberId (seated immediately) or kind "human" with telegramUserId or local:true (pending until that person replies 入座). Do not play for another seat. An unfinished game for this same room or session resumes; a finished one starts fresh and includes lastResult. Missing board projects are downloaded at runtime.',
+    description: 'Open a board for this room or session. game is xiangqi, chess, gomoku, or go. Without seats, aiSide is the side you (the single AI) play and the human takes the other side; only one game per room or session. In a chatroom, pass seats: one entry per side, kind "ai" with memberId (seated immediately) or kind "human" for an open browser seat in a group. Do not play for another seat. An unfinished game for this same room or session resumes; a finished one starts fresh and includes lastResult. Missing board projects are downloaded at runtime.',
     parameters: {
       game: { type: 'string', required: true, description: 'One of xiangqi, chess, gomoku, go.' },
       aiSide: { type: 'string', description: 'Required when seats is omitted. red or black (xiangqi); white or black (chess); black or white (gomoku, go). Chinese 红/黑/白 is accepted.' },
@@ -76,15 +79,33 @@ export function createBoardsTools(options = {}) {
       const cfg = getConfig() || {}
       const origin = exec?.game?.roomId ? null : telegramOriginFor(exec?.agent?.id, args.opponent)
       const key = keyFrom(exec, origin)
+      const online = resolveDisplay(exec, origin) === 'online'
+      if (online && onlineInfo(key)) throw new BoardError('这个房间已有联机对局，请先结束', 409)
+      if (online && cardTableOpen(key)) throw new BoardError('这个会话已经有一桌牌，请先结束', 409)
+      let seats = args.seats
+      if (online) {
+        const baseUrl = publicBaseUrl(cfg)
+        const sides = args.game === 'xiangqi' ? ['red', 'black'] : args.game === 'chess' ? ['white', 'black'] : ['black', 'white']
+        if (!seats) {
+          const ai = exec?.game?.roomId ? callerOf(exec)?.memberId : null
+          const aiSide = ({ 红: 'red', 黑: 'black', 白: 'white' })[args.aiSide] || args.aiSide || sides[1]
+          if (!sides.includes(aiSide)) throw new BoardError('aiSide 只能是这盘棋的一方')
+          seats = sides.map((side, i) => ai && side === aiSide
+            ? { kind: 'ai', side, memberId: ai, name: 'AI' }
+            : { kind: 'human', side, name: `空位 ${i + 1}` })
+        }
+        seats = seats.map((seat) => seat.kind === 'human' ? { kind: 'human', side: seat.side, webSlot: true, name: seat.name } : seat)
+        registerOnline(key, 'board', baseUrl, exec?.agent?.id)
+      }
       const view = await openSession({
         key,
         game: args.game,
         aiSide: args.aiSide,
-        seats: args.seats,
+        seats,
         strict: args.strict,
         playerName: playerName(cfg.boardsPlayerName),
-        ...(origin ? { origin } : {}),
-      }).catch(fail)
+        ...(!online && origin ? { origin } : {}),
+      }).catch((error) => { if (online) removeOnline(key); return fail(error) })
       const caller = callerOf(exec)
       return view.turnSeat?.memberId && caller?.memberId === view.turnSeat.memberId || (!view.turnSeat?.memberId && view.turn === 'ai')
         ? withHints(view, cfg, key, caller)

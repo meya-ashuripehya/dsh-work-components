@@ -6,6 +6,7 @@
 import { installVenvTool } from '../../tools.mjs'
 import { managedEntry, NOT_INSTALLED, OFF, resolveUvx, stdio, systemUvToolExe } from '../shared.mjs'
 import { mcpNotReady, result } from '../../connect-lib.mjs'
+import { COMFYUI_GUIDANCE } from './guidance.mjs'
 
 export const id = 'comfyui'
 
@@ -17,7 +18,7 @@ export const meta = {
   group: '工作组件',
   url: 'https://github.com/Comfy-Org/comfy-mcp',
   serverName: 'comfyui',
-  summary: '官方 Comfy MCP（comfy-mcp）：驱动本机 ComfyUI（经 comfy-cli）。ComfyUI 进程要先开着，或用工具里的 launch_comfyui。',
+  summary: `官方 Comfy MCP（comfy-mcp）：驱动本机 ComfyUI（经 comfy-cli）。ComfyUI 进程要先开着，或用工具里的 launch_comfyui。${COMFYUI_GUIDANCE}`,
 }
 
 /** @type {import('../shared.mjs').ComponentModule} */
@@ -26,7 +27,7 @@ export const component = {
   label: 'ComfyUI',
   url: 'https://github.com/Comfy-Org/comfy-mcp',
   serverName: 'comfyui',
-  summary: '官方 Comfy MCP（comfy-mcp），驱动本机 ComfyUI。',
+  summary: `官方 Comfy MCP（comfy-mcp），驱动本机 ComfyUI。${COMFYUI_GUIDANCE}`,
   keys: ['comfyuiEnabled', 'comfyuiPackage', 'comfyuiBin', 'uvPath'],
   spec: (cfg) => cfg.comfyuiPackage || 'comfy-mcp',
   installed(cfg) {

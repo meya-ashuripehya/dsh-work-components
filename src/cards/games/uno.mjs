@@ -37,6 +37,17 @@ function card(type, color, trait) {
 const FACE = { skip: '⊘', reverse: '⇄', draw_2: '+2', wild: 'W', wild_draw_4: '+4' }
 const KIND = { skip: 'skip', reverse: 'reverse', draw_2: 'draw2', wild: 'wild', wild_draw_4: 'wild4' }
 
+/** Plain names keep number cards distinct from penalty cards in model-facing results. */
+export function unoCardName(code) {
+  const [color, trait] = canonical(code).split('-')
+  const name = { r: 'red', g: 'green', b: 'blue', y: 'yellow' }[color]
+  if (!name) return ''
+  if (/^[0-9]$/.test(trait)) return `${name} number ${trait} (no draw penalty)`
+  const face = { draw_2: 'Draw Two (+2)', wild_draw_4: 'Wild Draw Four (+4)',
+    skip: 'Skip', reverse: 'Reverse', wild: 'Wild' }[trait]
+  return `${name} ${face}`
+}
+
 /**
  * 牌面：text 是给人看的牌面（数字、⊘、⇄、+2、W、+4），kind 供图片画矢量图标。
  * 万能牌在手里没有颜色（tone 为空，页面画四色、图片画四色轮）；打出后（played）按所选颜色上色。

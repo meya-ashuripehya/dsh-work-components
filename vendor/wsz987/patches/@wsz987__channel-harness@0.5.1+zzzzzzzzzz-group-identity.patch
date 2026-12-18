@@ -1,0 +1,9 @@
+diff --git a/lib/message-converter.js b/lib/message-converter.js
+--- a/lib/message-converter.js
++++ b/lib/message-converter.js
+@@ -23,1 +23,4 @@
+-    const includePrefix = options.includeMetadataPrefix ?? false;
++    // Workbench: identity visibility is configurable only in private chats.
++    // Group participants must remain distinguishable even when the DM switch is off.
++    const groupIdentity = event.conversation.type === 'group' && ['telegram', 'qq'].includes(event.channel);
++    const includePrefix = groupIdentity || (options.includeMetadataPrefix ?? false);
