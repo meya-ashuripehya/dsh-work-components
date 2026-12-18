@@ -248,7 +248,7 @@ test('an AI streak pauses the match, and 继续 / 停止 stay out of the AI prom
   }
 }))
 
-test('a chatroom UNO hides other hands, rejects the wrong seat, and will not deal before /start', () => withData(async () => {
+test('a chatroom UNO hides other hands, rejects the wrong seat, and requires online mapping for new group tables', () => withData(async () => {
   const seats = [
     { kind: 'human', local: true, name: 'ExampleUser' },
     { kind: 'ai', memberId: 'claude', name: 'Claude' },
@@ -309,7 +309,7 @@ test('a chatroom UNO hides other hands, rejects the wrong seat, and will not dea
   const guest = { kind: 'human', telegramUserId: '7001', name: '客人' }
   const partner = { kind: 'ai', memberId: 'claude', name: 'Claude' }
   await assert.rejects(() => open.execute({ game: 'uno', seats: [guest, partner] }, { game: { roomId: 'dm', owner: false, caller: { kind: 'ai', memberId: 'claude' } } }), /所有者/)
-  await assert.rejects(() => open.execute({ game: 'uno', seats: [guest, partner] }, { game: { roomId: 'dm', owner: true, caller: { kind: 'ai', memberId: 'claude' } } }), /\/start/)
+  await assert.rejects(() => open.execute({ game: 'uno', seats: [guest, partner] }, { game: { roomId: 'dm', owner: true, caller: { kind: 'ai', memberId: 'claude' } } }), /联机桌面未启用/)
   registerCardDm('7001', '9001')
   assert.deepEqual(missingCardDms([guest, partner]), [])
   await openCard({ game: 'uno', roomId: 'dm', skipSource: true, seed: 4, persist: false, roomSeats: [guest, { kind: 'human', local: true, name: 'ExampleUser' }, partner], playerName: 'ExampleUser' })
@@ -329,5 +329,68 @@ test('a chatroom UNO hides other hands, rejects the wrong seat, and will not dea
   } else {
     await assert.rejects(() => playCard(guestKey, guestLegal[0], 'human', { telegramUserId: '7001' }), /自己这一方/)
     await assert.rejects(() => playCard(guestKey, guestLegal[0], 'ai', { memberId: 'gpt' }), /自己这一方/)
+  }
+}))
+
+test('table chat waits out a game turn, can stay silent, and does not relay the reply', () => withData(async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-table-chat-'))
+  const store = createStore(dir)
+  const room = await store.createRoom({ title: '桌聊' })
+  const usage = { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }
+  const calls = []
+  const relayed = []
+  const replies = []
+  let release
+  const seats = [
+    { id: 'claude', name: 'Claude', provider: 'anthropic', model: 'claude-x', enabled: true },
+    { id: 'gpt', name: 'GPT', provider: 'openai', model: 'gpt-x', enabled: true },
+  ]
+  const games = createRoomGames()
+  const mod = createModerator({
+    store,
+    games,
+    call: async (req) => {
+      calls.push(req)
+      const blob = JSON.stringify(req.prompt)
+      if (blob.includes('牌桌闲聊')) {
+        const quiet = blob.includes('保持沉默') && blob.lastIndexOf('保持沉默') > blob.lastIndexOf('GPT 在吗')
+        return { text: quiet ? '[PASS]' : '我在', usage }
+      }
+      return new Promise((resolve) => { release = () => resolve({ text: '[PASS]', usage }) })
+    },
+    emit: () => {},
+    tg: { typing: () => () => {}, relay: async (_seat, _room, text) => { relayed.push(String(text || '')); return [] } },
+    onTableReply: (roomId, name, text) => replies.push({ roomId, name, text }),
+    getRoomConfig: async () => ({ seats: resolveSeats({ chatroomSeats: seats }), userName: 'ExampleUser', gameAiStreak: 60, budget: 10, maxTokens: 100, ownerId: '9000000001' }),
+  })
+  try {
+    await openBoard({ game: 'gomoku', roomId: room.id, seats: bothAi('claude', 'gpt'), engineFactory: factory, persist: false })
+    await mod.noteBoard(room.id, { type: 'open', table: 'board', view: lookBoard(`room:${room.id}`) })
+    for (let i = 0; i < 50 && calls.length < 1; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.equal(calls.length, 1)
+    assert.equal(mod.tableChatBusy(room.id), true)
+    assert.equal((await mod.noteTableChat(room.id, '甲：保持沉默')).deferred, true)
+    assert.equal(calls.length, 1)
+    release()
+    for (let i = 0; i < 50 && mod.status(room.id).running; i++) await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.equal(calls[0].signal.aborted, false)
+    const quiet = await mod.noteTableChat(room.id, '甲：保持沉默')
+    assert.equal(quiet.spoke, false)
+    assert.equal(replies.length, 0)
+    const spoken = await mod.noteTableChat(room.id, 'GPT 在吗')
+    assert.equal(spoken.spoke, true)
+    assert.equal(spoken.text, '我在')
+    assert.equal(calls.at(-1).seat.id, 'gpt')
+    assert.equal(calls.at(-1).tools, undefined)
+    assert.deepEqual(replies, [{ roomId: room.id, name: 'GPT', text: '我在' }])
+    const messages = await store.readMessages(room.id)
+    assert.ok(messages.some((m) => m.kind === 'user' && m.source === 'table' && m.text.includes('保持沉默')))
+    assert.ok(messages.some((m) => m.kind === 'seat' && m.status === 'pass'))
+    assert.ok(messages.some((m) => m.kind === 'seat' && m.status === 'ok' && m.text === '我在'))
+    assert.equal(relayed.includes('甲：保持沉默'), false)
+    assert.equal(relayed.includes('GPT 在吗'), false)
+    assert.equal(relayed.includes('我在'), false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
   }
 }))

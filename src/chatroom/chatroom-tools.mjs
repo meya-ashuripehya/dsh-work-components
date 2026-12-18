@@ -139,8 +139,8 @@ export function redactGameShare(name, text) {
   if (String(name).startsWith('card_')) {
     const shared = name === 'card_play' ? '出了一张公开牌。' : name === 'card_look' ? '看了自己的牌。' : name === 'card_open' ? '开了一桌牌。' : '更新了牌桌。'
     return {
-      stored: JSON.stringify({ ok: true, redacted: true, game: data.game || '', turn: data.turn || '' }),
-      shared,
+      stored: JSON.stringify({ ok: true, redacted: true, game: data.game || '', turn: data.turn || '', ...(data.online ? { online: data.online } : {}) }),
+      shared: data.online?.shareUrl && name === 'card_open' ? `${shared}进入联机桌面：${data.online.shareUrl}` : shared,
     }
   }
   if (!Object.prototype.hasOwnProperty.call(data, 'hints') && name !== 'board_hint') return null

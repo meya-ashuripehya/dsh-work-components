@@ -35,6 +35,9 @@ export function boardsPage() {
   .go-grid button { position: relative; z-index: 1; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; appearance: none; border: 0; background: transparent; padding: 0; cursor: pointer; }
   .go-grid img { width: 88%; height: 88%; object-fit: contain; display: block; pointer-events: none; }
   .pick { outline: 2px solid #00b3b8; outline-offset: -2px; }
+  .gmk-cell-empty.pick .gmk-stone-dot, .go-grid button.pick .ghost { display: block; opacity: .55; }
+  .gmk-cell-empty .gmk-stone-dot { display: none; background: radial-gradient(circle at 35% 32%, #5a5a5d, #000); }
+  .go-grid button .ghost { display: none; width: 78%; height: 78%; border-radius: 50%; background: radial-gradient(circle at 35% 32%, #5a5a5d, #111); pointer-events: none; }
 </style>
 </head>
 <body>
@@ -224,19 +227,27 @@ function drawGomoku(session) {
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className = "gmk-cell " + (value === "B" ? "gmk-cell-b" : value === "W" ? "gmk-cell-w" : "gmk-cell-empty");
-    if (value) {
+    if (value || picked === i) {
       var dot = document.createElement("span");
       dot.className = "gmk-stone-dot";
       btn.appendChild(dot);
     }
-    (function (index) {
+    if (picked === i) btn.className += " pick";
+    (function (index, taken) {
       btn.onclick = function () {
-        if (!current || current.turn !== "human" || current.over) return;
+        if (!current || current.turn !== "human" || current.over || taken) return;
+        if (picked !== index) {
+          picked = index;
+          showPrompt("已选中交叉点，再次点击同一位置落子");
+          drawGomoku(current);
+          return;
+        }
+        picked = null;
         var col = index % 15;
         var row = Math.floor(index / 15);
         submit(String.fromCharCode(65 + col) + String(row + 1));
       };
-    })(i);
+    })(i, Boolean(value));
     board.appendChild(btn);
   }
   frame.appendChild(board);
@@ -302,13 +313,25 @@ function drawGo(session) {
         img.alt = "";
         img.src = "/dsh-workbench/boards/vendor/shudan/css/stone_" + sign + ".svg";
         btn.appendChild(img);
+      } else {
+        var ghost = document.createElement("span");
+        ghost.className = "ghost";
+        btn.appendChild(ghost);
+        if (picked && picked.x === x && picked.y === y) btn.className = "pick";
       }
-      (function (xx, yy) {
+      (function (xx, yy, taken) {
         btn.onclick = function () {
-          if (!current || current.turn !== "human" || current.over) return;
+          if (!current || current.turn !== "human" || current.over || taken) return;
+          if (!picked || picked.x !== xx || picked.y !== yy) {
+            picked = { x: xx, y: yy };
+            showPrompt("已选中交叉点，再次点击同一位置落子");
+            drawGo(current);
+            return;
+          }
+          picked = null;
           submit(cols[xx] + String(n - yy));
         };
-      })(x, y);
+      })(x, y, sign === 1 || sign === -1);
       grid.appendChild(btn);
     }
   }

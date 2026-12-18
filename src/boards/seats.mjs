@@ -49,6 +49,10 @@ export function normalizeBoardSeats(game, input, ctx) {
       if (!memberId) throw new BoardError('AI 座位需要 memberId（聊天室成员编号）')
       seats.push({ seatId: memberId, side, kind, name: name || memberId, memberId, status: 'seated' })
     } else {
+      if (raw.webSlot === true) {
+        seats.push({ seatId: `web:${side}`, side, kind, name: name || `空位 · ${side}`, status: 'pending', webSlot: true })
+        continue
+      }
       const tg = String(raw.telegramUserId || '').trim()
       const local = raw.local === true || tg === 'local' || raw.ref === 'local'
       if (!local && !/^-?\d{1,20}$/.test(tg)) throw new BoardError('人类座位需要 telegramUserId，或 local 表示桌面')
@@ -81,12 +85,14 @@ export function assertHumanMove(session, caller) {
   const side = session.engine.view().turnSide
   const seat = seatOnSide(session.seats, side)
   if (!seat || seat.kind !== 'human' || seat.status !== 'seated') throw new BoardError('现在是 AI 的回合', 409)
+  if (seat.webSlot && !caller?.webPlayerId) throw new BoardError('请在联机桌面使用本人的座位操作', 403)
   if (caller && !humanMatches(seat, caller)) throw new BoardError('只能走自己这一方的棋', 403)
   return seat
 }
 
 export function humanMatches(seat, caller) {
   if (!seat || seat.kind !== 'human') return false
+  if (caller?.webPlayerId && seat.webPlayerId === caller.webPlayerId) return true
   if (caller?.telegramUserId && String(seat.telegramUserId || '') === String(caller.telegramUserId)) return true
   if (caller?.local && (seat.local || seat.ref === 'local')) return true
   return false

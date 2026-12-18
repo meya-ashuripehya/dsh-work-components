@@ -463,6 +463,10 @@ DSH 0.3 的新提示在每步进入会话记录前过滤，发送模型请求前
 
 **Vendor 与补丁（Telegram）：** `vendor/wsz987/<包>` 由 npm 上的 `@wsz987/channel-{core,harness,telegram}@0.5.1` 加上 `vendor/wsz987/patches/*.patch` 生成（`npm run vendor:channels`；`npm run check` 校验）。补丁涵盖长轮询停滞守护、流式正文去重、入站插队、工具结果图片转发等。发布包不携带 `vendor/wsz987/`，只携带已打好补丁的 `lib/channel-telegram.mjs`。细节见上文「通道 · Telegram」与 [NOTICE](./NOTICE)。
 
+### 群聊联机桌面
+
+棋类与牌类共用独立网页服务。程序根据调用来源自动选择展示方式：单聊使用本地面板，群聊生成分享链接。玩家通过链接自动入座并准备，满座或开局后进入的访客自动旁观；手牌仅在本人的网页中显示，刷新可恢复座位。在「游戏 → 联机桌面」配置监听端口（默认 `18789`）及已完成映射的公网地址，保存后可检查连接。配置说明与使用限制见 [联机桌面](docs/online-tables.md)。
+
 ### 牌类
 
 工具是 `card_open`、`card_look`、`card_play`、`card_close`、`card_reset`。`card_open` 的 `game` 可以是 `blackjack`（可省略）、`leduc`、`limit-holdem`、`uno`、`doudizhu`。规则源**不随本仓库或 npm 包分发**。设置页下载 [RLCard](https://github.com/datamllab/rlcard) 的钉死提交 `d7d0a957baf4cc7225a50522adb0164bf130a9d0`（MIT）到 `<数据目录>/cards/src/rlcard/`。一份检出给全部牌类用。许可证必须是声明的那一种，并且属于 MIT、BSD、ISC 或 Apache-2.0；GPL 等 copyleft、多份许可证混在一起、或正文对不上，都会拒绝装载。每种牌再核对自己的规则片段，缺哪一种就只拒绝那一种：

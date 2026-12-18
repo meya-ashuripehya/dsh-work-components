@@ -1,3 +1,5 @@
+import { createOnlineFeature } from './online/server.mjs'
+import { bindTableChat, deliverSessionChat, publishAiChat } from './online/chat.mjs'
 /**
  * dsh-workbench — 工作组件插件的宿主半边。
  *
@@ -407,6 +409,10 @@ export const SettingsSchema = z.object({
   crossSessionPresets: z.string().default('').description('【已弃用·兼容保留】旧版共享预设互访圈。席位池中若有任一席位开启跨会话记忆，则忽略本字段，改用这些席位的 preset；否则仍可作为回退（留空不参与记忆圈）。设置页已移除。'),
   crossSessionShareGroups: z.boolean().default(false).description('是否把群会话纳入可查询记忆圈（全局）。默认关闭。与席位记忆开关独立。'),
   crossSessionAliases: z.string().default('').description('通道用户/群 ID 到显示称呼的别名表。设置页为按通道类型筛选的表格；保存为行文本：channel peerId 名称 [dm|group]，例如 telegram 9000000001 ExampleUser。也支持 JSON。优先于聊天记录提取的名字。'),
+  onlineTableEnabled: z.boolean().default(false).description('启用棋类与牌类共用的联机网页服务。群聊来源自动生成分享链接，玩家在网页入座和准备，满座后旁观。'),
+  onlineTableHost: z.string().default('127.0.0.1').description('联机服务监听地址。反向代理或隧道映射此地址与端口。'),
+  onlineTablePort: z.number().default(18789).description('联机服务独立端口，默认 18789。只开放对局网页和接口。'),
+  onlineTablePublicUrl: z.string().default('').description('已映射到联机服务的公网 HTTP(S) 地址，可带路径前缀；用于生成邀请链接。填写地址不会自动建立公网映射。'),
   boardsEnabled: z.boolean().default(false).description('启用棋类工具：当前会话里的 AI 用 board_open / board_look / board_play / board_close / board_reset / board_hint 下中国象棋、国际象棋、五子棋或围棋。聊天室启用后可按房间座位开局。默认关闭。关闭后卸下工具并结束当前棋局，已下载的棋盘项目仍保留。'),
   boardsHintMs: z.number().default(1000).description('辅助引擎每次分析的时长（毫秒），100–10000，默认 1000。只在下载了辅助引擎时生效。'),
   boardsPlayerName: z.string().default('').description('棋盘上你的名字。留空或只有空白时按 user。显示在棋盘你这一侧，并写进人落子后发给 AI 的那句话。'),
@@ -720,6 +726,7 @@ export function apply(ctx, config) {
   const crossSessionMemory = createCrossSessionFeature(ctx, () => current)
   const boards = createBoardsFeature(ctx, () => current)
   const cards = createCardsFeature(ctx, () => current)
+  const onlineTables = createOnlineFeature(ctx, () => current)
   const minecraftMembers = createGamebotMembersFeature(ctx, () => current)
   const dshCatalog = createDshCatalog(ctx)
   // 网关核验：会话级开关，llm/stream 只读采集 + llm-gateway-bench 判定（见 ./gateway-trust）。
@@ -747,6 +754,28 @@ export function apply(ctx, config) {
     onMembersChanged: () => refreshMcRoomSeats(),
     resolveMcInfo: createMcPresenceResolver({ getConfig: () => current }),
     groupLabels,
+    onTableReply: (roomId, name, text) => publishAiChat(`room:${roomId}`, name, text),
+  })
+  onlineTables.armChatGuard?.()
+  bindTableChat(async (table, summary) => {
+    const key = String(table?.key || '')
+    if (key.startsWith('room:')) {
+      const roomId = key.slice('room:'.length)
+      const mod = chatroom.moderator
+      if (!mod?.noteTableChat) return { deferred: true }
+      if (mod.tableChatBusy(roomId)) return { deferred: true }
+      return mod.noteTableChat(roomId, summary)
+    }
+    if (key.startsWith('telegram:') || key.startsWith('qq:')) {
+      const sessionId = String(table.sessionId || '')
+      if (!sessionId) return { ok: true, skipped: 'no-session' }
+      let agents = null
+      try { agents = ctx.get?.('agents') || ctx.agents } catch { agents = null }
+      const agent = agents?.get?.(sessionId)
+      if (agent?.running === true || agent?.busy === true || agent?.status === 'running' || agent?.status === 'streaming') return { deferred: true }
+      return deliverSessionChat({ agent, sessionId, tableKey: key, summary })
+    }
+    return { ok: true }
   })
   // 「多模态 › 视频理解」：聊天室直接读本组件的设置；会话工具用本组件的密钥 videoGeminiKey，代理沿用聊天室的 Gemini 路由
   const videoGemini = { resolveKey: async () => resolveVideoKey(current), fetch: () => chatroom.gemini?.fetch?.() }
@@ -780,7 +809,7 @@ export function apply(ctx, config) {
       current = scope.get()
       scope.watch?.((next) => {
         current = next
-        void map.sync(); void gptImage.sync(); void video.sync(); void balance.sync(); void calendar.sync(); void notes.sync(); void preCompactionHistory.sync(); void companionCompaction.sync(); void googleToolCap.sync(); void googleSchemas.sync(); void stickers.sync(); void immersive.sync(); void crossSessionMemory.sync(); void proactiveSend?.sync(); void boards.sync(); void cards.sync(); void minecraftMembers.sync(); void mcControl.sync()
+        void map.sync(); void gptImage.sync(); void video.sync(); void balance.sync(); void calendar.sync(); void notes.sync(); void preCompactionHistory.sync(); void companionCompaction.sync(); void googleToolCap.sync(); void googleSchemas.sync(); void stickers.sync(); void immersive.sync(); void crossSessionMemory.sync(); void proactiveSend?.sync(); void boards.sync(); void cards.sync(); void onlineTables.sync(); void minecraftMembers.sync(); void mcControl.sync()
         void (async () => {
           await refreshMcRoomSeats()
           await components.sync()
@@ -946,6 +975,7 @@ export function apply(ctx, config) {
   void proactiveSend.sync()
   void boards.sync()
   void cards.sync()
+  void onlineTables.sync()
   void mcControl.sync()
   // GameBot 下发 MC_MEMBER_IDS 前先写入绑定房间名册；不跟 Telegram 抢启动。
   void (async () => {
@@ -981,6 +1011,7 @@ export function apply(ctx, config) {
       try { await crossSessionMemory.dispose() } catch {}
       try { await proactiveSend.dispose() } catch {}
       try { await boards.dispose() } catch {}
+      try { await onlineTables.dispose() } catch {}
       try { await cards.dispose() } catch {}
       try { await minecraftMembers.dispose() } catch {}
       try { await mcControl.dispose() } catch {}
@@ -1007,6 +1038,21 @@ export function apply(ctx, config) {
         try {
           const url = new URL(req.url ?? '/', 'http://local')
           const sub = url.pathname.slice(API_PREFIX.length) || '/'
+          if (sub === '/online/status' && req.method === 'GET') {
+            return sendJson(res, 200, { ok: true, ...onlineTables.state(), target: `http://${current.onlineTableHost || '127.0.0.1'}:${current.onlineTablePort || 18789}`, publicUrl: current.onlineTablePublicUrl || '' })
+          }
+          if (sub === '/online/check' && req.method === 'POST') {
+            if (req.headers['sec-fetch-site'] === 'cross-site') return sendJson(res, 403, { ok: false, error: 'cross-site request refused' })
+            await onlineTables.sync()
+            if (onlineTables.state().status !== 'on') return sendJson(res, 409, { ok: false, error: onlineTables.state().detail })
+            try {
+              const address = String(current.onlineTablePublicUrl || '').replace(/\/$/, '') + '/health'
+              const response = await fetch(address, { signal: AbortSignal.timeout(8000), redirect: 'error' })
+              const health = await response.json()
+              if (!response.ok || health.service !== 'online-table') throw new Error('公网入口没有返回联机桌面的健康状态，请检查映射目标与路径前缀。')
+              return sendJson(res, 200, { ok: true, detail: '公网入口已连通联机桌面。' })
+            } catch (error) { return sendJson(res, 400, { ok: false, error: `公网连接检查失败：${error.message}` }) }
+          }
           if (sub === '/settings' && req.method === 'GET') {
             return sendJson(res, 200, { ok: true, persisted: settingsPersisted(), settingsFile: scope ? null : settingsFilePath(), secretMask: SECRET_MASK, showExperimental: showExperimental(), companionCompaction: companionPayload(), value: await qq.decorateSettings(await telegram.decorateSettings(maskSecrets(current), SECRET_MASK), SECRET_MASK) })
           }
@@ -1069,6 +1115,7 @@ export function apply(ctx, config) {
             await proactiveSend.sync()
             await boards.sync()
             await cards.sync()
+            await onlineTables.sync()
             await minecraftMembers.sync()
             await mcControl.sync()
             return sendJson(res, 200, { ok: true, persisted: settingsPersisted(), settingsFile: scope ? null : settingsFilePath(), secretMask: SECRET_MASK, showExperimental: showExperimental(), companionCompaction: companionPayload(), value: await qq.decorateSettings(await telegram.decorateSettings(maskSecrets(current), SECRET_MASK), SECRET_MASK) })

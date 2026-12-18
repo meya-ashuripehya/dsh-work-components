@@ -1,3 +1,4 @@
+import { onlineInfo, removeOnline } from '../online/registry.mjs'
 import { randomBytes, randomInt } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -180,15 +181,16 @@ function instruction(game, view) {
 
 function present(session, perspective = 'user', extra = {}) {
   const engine = engineFor(session.game)
-  const viewer = viewerSeatOf(session)
+  const viewer = viewerSeatOf(session, extra.caller)
   const pub = engine.publicView(session.state, viewer == null ? 0 : viewer)
   const caller = extra.caller
   const rest = { ...extra }
   delete rest.caller
-  if (perspective === 'agent') return agentView(session, engine, pub, { label: GAMES[session.game].label, ...rest }, caller)
+  if (perspective === 'agent') return agentView(session, engine, pub, { label: GAMES[session.game].label, ...(onlineInfo(session.contextKey) ? { online: onlineInfo(session.contextKey) } : {}), ...rest }, caller)
   const view = {
     id: session.id,
     key: session.contextKey,
+    ...(onlineInfo(session.contextKey) ? { online: onlineInfo(session.contextKey) } : {}),
     game: session.game,
     label: GAMES[session.game].label,
     playerName: session.playerName,
@@ -230,7 +232,7 @@ function present(session, perspective = 'user', extra = {}) {
   if (session.lastAi?.length) view.instruction = `对手已行动：${session.lastAi.join('、')}。` + view.instruction
   if (session.recent?.length) view.recent = session.recent.map((m) => ({ seat: m.seat, name: seatLabel(session, m.seat), action: m.action }))
   Object.assign(view, rest)
-  const annotated = annotateUserView(session, engine, view)
+  const annotated = annotateUserView(session, engine, view, caller)
   if (session.mode === 'room' && viewer == null) return stripPrivate(annotated)
   return annotated
 }
@@ -315,6 +317,7 @@ export async function openSession(options = {}) {
   const engine = engineFor(game)
   const saved = persistOn ? readSave(key, game) : null
   let resume = saved?.data && !saved.data.over ? saved.data : null
+  if (onlineInfo(key) && !resume?.occupants?.some((s) => s.webSlot)) resume = null
   const lastResult = saved?.data?.over ? resultOf(saved.data.over, saved.data.actions.length, saved.data.updatedAt) : null
   let corrupt = saved?.corrupt || ''
   const notices = []
@@ -406,6 +409,11 @@ export async function resetGame(key, game, settings = {}) {
   const current = tables.get(key) || null
   const which = String(game || (current ? current.game : 'blackjack')).trim()
   if (!GAMES[which]) throw new CardError(`game 只能是 ${Object.keys(GAMES).join('、')}`)
+  if (onlineInfo(key)) {
+    if (settings.mode && settings.mode !== 'room') throw new CardError('联机桌面不能切换为本地代打模式', 409)
+    if (settings.players != null && Number(settings.players) !== current?.occupants?.length) throw new CardError('联机对局人数已固定，请结束后重新开桌', 409)
+    settings = { ...settings, mode: 'room', ...(which === 'uno' ? { players: current.occupants.length } : {}) }
+  }
   const asked = ['players', 'teams', 'seats'].filter((k) => settings?.[k] !== undefined && settings?.[k] !== null && settings?.[k] !== '')
   if (asked.length && which !== 'uno') throw new CardError(`${asked.join(', ')} only apply to uno`)
   // 原地重开：先算出新参数并校验，失败时存档和牌桌都不动
@@ -551,6 +559,7 @@ export async function playSession(key, text, who, caller) {
     if (who === 'ai') {
       if (!occ || occ.kind !== 'ai' || occ.memberId !== caller?.memberId) throw new CardError('只能走自己这一方的牌', 403)
     } else if (who === 'human') {
+      if (occ?.webSlot && !caller?.webPlayerId) throw new CardError('请在联机桌面使用本人的座位操作', 403)
       if (!occ || occ.kind !== 'human' || (caller && !occupantMatches(occ, caller))) throw new CardError('只能出自己这一方的牌', 403)
     }
   } else if (who === 'ai' && versus) {
@@ -607,6 +616,7 @@ function closeOne(key) {
   const game = current.game
   const origin = current.origin
   tables.delete(key)
+  removeOnline(key)
   emit({ type: 'close', table: current.mode === 'room' ? 'card' : undefined, key, origin })
   return {
     closed: true,
@@ -630,4 +640,40 @@ export function closeSession(key) {
 export function activeContextKey() {
   const live = [...tables.values()].filter((s) => !String(s.contextKey).startsWith('room:'))
   return live.length === 1 ? live[0].contextKey : ''
+}
+
+/** Browser identity is supplied exclusively by the dedicated online server. */
+export function onlineSeats(key) {
+  const session = requireOwn(key)
+  return (session.occupants || []).map((s) => ({ ...s, cards: session.state.hands[s.seat].length,
+    ...(session.game === 'doudizhu' ? { landlord: s.seat === session.state.landlord } : {}) }))
+}
+
+export function onlineView(key, playerId) {
+  const session = requireOwn(key)
+  const engine = engineFor(session.game)
+  const seat = playerId ? (session.occupants || []).find((o) => o.webPlayerId === playerId) : null
+  const pub = stripPrivate(present(session))
+  // Use an allowlist: never serialize engine state, seeds or another hand.
+  const view = { ...seatPrivate(session, null), id: pub.id, game: pub.game, label: pub.label, over: pub.over,
+    moveCount: pub.moveCount, rows: pub.rows, recent: pub.recent || [],
+    turnSeat: pub.turnSeat, turnName: pub.turnName, legal: [], canAct: false }
+  if (seat) {
+    Object.assign(view, seatPrivate(session, seat.seat))
+    view.viewerSeat = seat.seat
+    view.canAct = !session.state.over && session.state.turn === seat.seat && !(session.occupants || []).some((o) => o.status === 'pending')
+    if (view.canAct) view.legal = engine.legal(session.state)
+  }
+  return view
+}
+
+export async function claimOnlineSeat(key, playerId, name) {
+  const session = requireOwn(key)
+  let seat = session.occupants?.find((s) => s.webPlayerId === playerId)
+  if (seat) return seat.seat
+  seat = session.occupants?.find((s) => s.webSlot && !s.webPlayerId)
+  if (!seat) return null
+  Object.assign(seat, { webPlayerId: playerId, name })
+  persist(session)
+  return seat.seat
 }

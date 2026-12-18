@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add shared online card and board tables with browser seats, readiness and private hands.
+- Restyle the online table page with card-table layout, draw/play motion, pile stacks, hover and selection. Placement board games now select an intersection on the first click and place only after a second click on the same point.
+- Add public chat on the online card and board table. Lines show immediately, then coalesce into the owning DSH session; the AI can stay silent or reply on both the table and that session. Rapid chat is rate-limited and does not wake the model once per line or interrupt a game turn.
+
 ## 0.5.6 (2026-12-17)
 
 - Add exact DSH 0.3.0-rc.3 and 0.3.0-rc.4 compatibility after official host gate, JSONL recall, context, scoped catalog, channel reply and isolated Web checks. Keep historical package compatibility declarations unchanged.

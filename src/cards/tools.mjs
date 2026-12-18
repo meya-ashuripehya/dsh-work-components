@@ -1,7 +1,7 @@
+import { onlineInfo, publicBaseUrl, registerOnline, removeOnline, resolveDisplay } from '../online/registry.mjs'
 import { defineTool } from '../../vendor/dsh-tools/schema.js'
 import { contextKey } from './context.mjs'
 import { CardError } from './errors.mjs'
-import { missingCardDms } from './dm.mjs'
 import { closeSession, lookSession, openSession, playSession, resetGame } from './session.mjs'
 import { toLosslessJson } from './json-output.mjs'
 import { telegramOriginFor } from './telegram.mjs'
@@ -14,7 +14,7 @@ const UNO_PARAMS = {
   teams: { type: 'string', description: 'UNO only: "none" (default), "2", "3" or "auto". Seats are split alternately: 2 teams need an even player count of at least 4 (seat i -> team i % 2), 3 teams need a multiple of 3 of at least 6 (seat i -> team i % 3). "auto" picks 2 if the count is even, else 3 if divisible by 3, else no teams. An explicit choice that does not fit the player count is rejected.' },
   seats: {
     type: 'array',
-    description: 'Channel UNO: one role string per seat, "user", "ai" or "bot". Chatroom: one object per seat, kind "ai" with memberId (seated immediately) or kind "human" with telegramUserId or local:true (pending until that person replies 入座). Chatroom counts: UNO 2-10, leduc and limit hold\'em 2, doudizhu 3 with seat 0 as landlord. Blackjack is not available at a chatroom table.',
+    description: 'Channel UNO: one role string per seat, "user", "ai" or "bot". Chatroom: one object per seat, kind "ai" with memberId (seated immediately) or kind "human" for an open browser seat in a group (identity fields are unnecessary). Chatroom counts: UNO 2-10, leduc and limit hold\'em 2, doudizhu 3 with seat 0 as landlord. Blackjack is not available at a chatroom table.',
     items: {
       oneOf: [
         { type: 'string', description: 'Channel UNO role: user, ai, or bot.' },
@@ -52,7 +52,11 @@ function unoOptions(args, cfg) {
 }
 
 function roomCaller(exec) {
-  if (!exec?.game?.roomId) return null
+  if (!exec?.game?.roomId) {
+    const origin = telegramOriginFor(exec?.agent?.id)
+    if (resolveDisplay(exec, origin) !== 'online') return null
+    return { key: contextKey({ origin }), caller: { memberId: exec?.agent?.id }, owner: true }
+  }
   return {
     key: `room:${exec.game.roomId}`,
     roomId: String(exec.game.roomId),
@@ -85,7 +89,7 @@ export function createCardsTools(options = {}) {
 
   const openTool = defineTool({
     name: 'card_open',
-    description: 'Open a card table shown to the user in the right-hand panel. game: blackjack (default), leduc, limit-holdem, uno, doudizhu. One table per room or conversation. In a chatroom, pass seats as objects: AI members (memberId) sit immediately and may card_play only their own seat; humans (telegramUserId or local) stay pending until they reply 入座. A chatroom has one table, board or cards, and no automatic bots. Blackjack is refused there. Do not copy yourHand into the room. Outside a chatroom, mode "versus" (default) means YOU play against the user: the user is seat 0 and plays by clicking cards on the page or via Telegram; you are your own seat (seat 1) and act only through card_play; any remaining seats (UNO 3-10 players, doudizhu third seat) are built-in bots that move automatically. Tool results only ever contain YOUR private view (yourHand plus public info such as top card, board, pot, card counts, recent moves) and never the user\'s hand; never guess, ask for, or reveal it. In versus blackjack there is only the user\'s hand: the user plays, you watch. mode "solo" (代打) means you play seat 0 alone against bots (the old behaviour). Saves are kept per game and per conversation (desktop session or Telegram chat/topic); reopening the same unfinished game resumes it in its saved mode. If the rules source is missing, download RLCard (MIT) in settings first. Never use RLCard or other upstream agents; bots are run by the plugin. UNO only: players, teams and seats configure a NEW hand (ignored when an unfinished save is resumed; card_reset first to apply them). With teams, seats are split alternately (seat i is on team i % teams); a team wins as soon as any member empties their hand; your view shows yourTeam, teammates (seats) and the team list, never teammates\' hands. The plugin never plays for the user or for you: bots only play their own bot seats.',
+    description: 'Open a card table shown to the user in the right-hand panel. game: blackjack (default), leduc, limit-holdem, uno, doudizhu. One table per room or conversation. In a chatroom, pass seats as objects: AI members (memberId) sit immediately and may card_play only their own seat; humans join through the returned online.shareUrl and ready on the shared web table. No private chat registration is needed. Human seat objects may omit identity fields; they become open browser seats. A chatroom has one table, board or cards, and no automatic bots. Blackjack is refused there. Do not copy yourHand into the room. Outside a chatroom, mode "versus" (default) means YOU play against the user: the user is seat 0 and plays by clicking cards on the page or via Telegram; you are your own seat (seat 1) and act only through card_play; any remaining seats (UNO 3-10 players, doudizhu third seat) are built-in bots that move automatically. Tool results only ever contain YOUR private view (yourHand plus public info such as top card, board, pot, card counts, recent moves) and never the user\'s hand; never guess, ask for, or reveal it. In versus blackjack there is only the user\'s hand: the user plays, you watch. mode "solo" (代打) means you play seat 0 alone against bots (the old behaviour). Saves are kept per game and per conversation (desktop session or Telegram chat/topic); reopening the same unfinished game resumes it in its saved mode. If the rules source is missing, download RLCard (MIT) in settings first. Never use RLCard or other upstream agents; bots are run by the plugin. UNO only: players, teams and seats configure a NEW hand (ignored when an unfinished save is resumed; card_reset first to apply them). With teams, seats are split alternately (seat i is on team i % teams); a team wins as soon as any member empties their hand; your view shows yourTeam, teammates (seats) and the team list, never teammates\' hands. The plugin never plays for the user or for you: bots only play their own bot seats.',
     parameters: {
       game: { type: 'string', description: 'blackjack, leduc, limit-holdem, uno or doudizhu. Defaults to blackjack.' },
       mode: { type: 'string', description: '"versus" (default): you play your own seat against the user. "solo": you play seat 0 alone against bots.' },
@@ -96,33 +100,35 @@ export function createCardsTools(options = {}) {
     async execute(args, exec) {
       const cfg = getConfig() || {}
       const room = refuseRoomOwner(exec)
+      if (room && onlineInfo(room.key)) throw new CardError('这个房间已有联机对局，请先结束', 409)
       if (room && boardOpen(room.key)) throw new CardError('这个房间已经有一桌棋，请先结束', 409)
       const { roomSeats } = splitSeats(args)
       let seats = roomSeats
-      if (room && !seats) {
-        const memberId = room.caller?.memberId || ''
-        if (!memberId) throw new CardError('中转站开局需要 seats，或由入座的 AI 成员来开', 400)
-        seats = [
-          { kind: 'human', local: true, name: cfg.cardsPlayerName || 'user' },
-          { kind: 'ai', memberId, name: 'AI' },
-        ]
-      }
-      if (room && seats) {
-        const missing = missingCardDms(seats)
-        if (missing.length) throw new CardError(`这些玩家还没有私聊接收机器人并发送 /start：${missing.join('、')}`, 409)
+      if (room) {
+        const baseUrl = publicBaseUrl(cfg)
+        if (!seats) {
+          const game = args.game || 'uno'
+          const count = game === 'uno' ? Number(args.players ?? cfg.cardsUnoPlayers ?? 4) : game === 'doudizhu' ? 3 : 2
+          if (!Number.isInteger(count) || count < 2 || count > 10) throw new CardError('玩家人数需要在 2–10 之间')
+          seats = Array.from({ length: count }, (_, i) => ({ kind: 'human', name: `空位 ${i + 1}` }))
+          // An explicit seats list can request an all-human table.
+          if (room.roomId && room.caller?.memberId) seats[count - 1] = { kind: 'ai', memberId: room.caller.memberId, name: 'AI' }
+        }
+        seats = seats.map((seat) => seat.kind === 'human' ? { kind: 'human', webSlot: true, name: seat.name } : seat)
+        registerOnline(room.key, 'card', baseUrl, exec?.agent?.id)
       }
       const { origin } = room ? { origin: null } : caller(exec)
       return openSession({
-        game: args.game || 'blackjack',
+        game: args.game || (room ? 'uno' : 'blackjack'),
         playerName: cfg.cardsPlayerName,
         gameOptions: unoOptions(args, cfg),
         mode: room ? 'room' : (args.mode || 'versus'),
         roomSeats: room ? seats : undefined,
         caller: room?.caller || undefined,
         perspective: 'agent',
-        ...(room ? { roomId: room.roomId } : { sessionId: exec?.agent?.id }),
+        ...(room ? { contextKey: room.key } : { sessionId: exec?.agent?.id }),
         ...(origin ? { origin } : {}),
-      }).catch(fail)
+      }).catch((error) => { if (room) removeOnline(room.key); return fail(error) })
     },
   })
 

@@ -13,6 +13,12 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const problems = []
 
 try {
+  execFileSync(process.execPath, ['--test', join(root, 'src', 'online', 'online.test.mjs')], { stdio: 'pipe' })
+} catch (error) {
+  problems.push('online tables failed:\n' + String(error.stdout || error.stderr || error.message))
+}
+
+try {
   execFileSync(process.execPath, ['--test', join(root, 'scripts', 'package-contract.test.mjs'), join(root, 'src', 'feature-policy.test.mjs'), join(root, 'src', 'channels', 'privacy-defaults.test.mjs'), join(root, 'src', 'components', 'comfyui', 'guidance.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('package contract failed:\n' + String(error.stdout || error.stderr || error.message))
