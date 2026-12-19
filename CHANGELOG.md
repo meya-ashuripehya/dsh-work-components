@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.7 (2026-12-18)
 
 - Unify seat and channel settings and show model and preset names in Telegram, QQ and chatroom seat choices. Follow bound-seat route edits without rewriting legacy bot routes when listing settings.
 - Allow explicit cross-preset session binding through both settings and `/bind`, preserve empty preset choices, and match proactive Telegram sends against the manually bound session preset. Add channel routing and binding regression tests.

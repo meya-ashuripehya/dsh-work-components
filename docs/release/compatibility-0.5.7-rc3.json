@@ -1,0 +1,61 @@
+{
+  "runtime": "0.3.0-rc.3",
+  "node": "24.22.3",
+  "officialGate": "pass",
+  "allFourNativeVerifiers": "pass",
+  "sessions": {
+    "runtime": "0.3.0-rc.3",
+    "node": "v24.22.3",
+    "turns": 50,
+    "presetSelection": "pass",
+    "jsonlWriteAndRead": "pass",
+    "physicalRecall": "pass",
+    "officialReopenAfterRecall": "pass",
+    "appendAfterRecall": "pass"
+  },
+  "context": {
+    "runtime": "0.3.0-rc.3",
+    "network": "none",
+    "nativeModelSelectionMiddleware": "pass",
+    "scopedPrependOrdering": "pass",
+    "turns": 50,
+    "beforeAdmissionFilter": "pass",
+    "literalUserText": "pass",
+    "presetSwitch": "pass",
+    "unloadRestoresNativeBehavior": "pass"
+  },
+  "tools": {
+    "runtime": "0.3.0-rc.3",
+    "network": "none",
+    "registry": "official ToolsService + NativeToolRegistry",
+    "cardToolCount": 5,
+    "enabledDiscovery": "pass",
+    "reportedQuery": "pass",
+    "exactCardOpen": "pass",
+    "scopedRestrictions": "pass",
+    "allToolsDenied": "pass",
+    "disabledRemoval": "pass"
+  },
+  "replies": {
+    "runtime": "0.3.0-rc.3",
+    "node": "v24.22.3",
+    "network": "mocked",
+    "session": "official Session + ArraySessionData",
+    "telegramFinalReply": "pass",
+    "qqFinalReply": "pass",
+    "shutdownReplyReconciliation": "pass"
+  },
+  "packedWeb": {
+    "runtime": "0.3.0-rc.3",
+    "boot": "pass",
+    "plugin": "production tarball install",
+    "APIs": [
+      {
+        "status": 200
+      },
+      {
+        "status": 200
+      }
+    ]
+  }
+}
