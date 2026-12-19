@@ -1,0 +1,38 @@
+{
+  "version": "0.5.7",
+  "date": "2026-12-18",
+  "publicationStatusAtVerification": "prepared, not yet published",
+  "certified": false,
+  "fullCheck": "pass",
+  "build": "pass",
+  "smoke": "pass",
+  "vendorReproducibility": "pass",
+  "tarballContractAndSize": "pass",
+  "privacyScan": "pass",
+  "productionInstall": "pass",
+  "hostPackagesInProductionTree": [],
+  "freshOwnerIdsAndSeats": "empty",
+  "freshPresetSelections": "empty",
+  "memoryAndHiddenFeatures": "opt-in",
+  "nativeHosts": [
+    "0.3.0-rc.3",
+    "0.3.0-rc.4"
+  ],
+  "nativeSessionContextCatalogAndReplyChecks": "pass",
+  "packedWebBootAndSettingsComponentsApi": "pass",
+  "notRun": [
+    "live model turns",
+    "external Telegram/QQ delivery",
+    "public online table connectivity",
+    "Desktop update shutdown acknowledgement",
+    "interactive Desktop/browser UI",
+    "UI Automation"
+  ],
+  "codeSha256": {
+    "package.json": "82030436011aefff14df76f49a866b027e9d890b2339388f6beb4a1d0afcb97a",
+    "lib/index.mjs": "f88d318ddd670522be8dd4c6e14c6e654bff3268b08b7ecc503e667644ba278b",
+    "lib/client.js": "76d9e5ecfa679cd013a67041a92c3d5750485e167bc470e35271b728d7106184",
+    "lib/channel-telegram.mjs": "df0b978749833cdd1cc8bf7633a2327a3be6672fac45a292c55b610f067eee05",
+    "lib/channel-qq.mjs": "0ceb26b591859a690a2f76830528d2d6d6ab794161639652965989d4da262242"
+  }
+}
