@@ -1,9 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
+import { gitIsDirty } from './updater.mjs'
 import {
   backupCordisYamlFiles,
   cordisWriteLooksDestructive,
@@ -282,5 +284,39 @@ test('snapshot and restore round-trip the working install', async () => {
   } finally {
     rmSync(profile, { recursive: true, force: true })
     rmSync(backupRoot, { recursive: true, force: true })
+  }
+})
+
+test('gitIsDirty ignores untracked notes/tmp but still refuses tracked edits', async () => {
+  const dir = tempDir('dsh-upd-git-')
+  const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'pipe' })
+  try {
+    git('init', '-q')
+    git('config', 'user.email', 'test@example.invalid')
+    git('config', 'user.name', 'test')
+    git('config', 'commit.gpgsign', 'false')
+    writeFileSync(join(dir, 'tracked.txt'), 'base\n')
+    git('add', 'tracked.txt')
+    git('commit', '-q', '-m', 'init')
+
+    assert.equal(await gitIsDirty(dir), false)
+
+    // 开发笔记、临时目录、本地生成的缓存都是未跟踪文件：不该再拦住自更新。
+    writeFileSync(join(dir, 'NOTES.md'), 'local notes\n')
+    mkdirSync(join(dir, 'tmp', 'nested'), { recursive: true })
+    writeFileSync(join(dir, 'tmp', 'nested', 'cache.bin'), 'cache\n')
+    assert.equal(await gitIsDirty(dir), false)
+
+    // 改了已跟踪文件仍然拒绝。
+    writeFileSync(join(dir, 'tracked.txt'), 'changed\n')
+    assert.equal(await gitIsDirty(dir), true)
+    git('checkout', '--', 'tracked.txt')
+
+    // 已暂存的新增文件也算已跟踪改动。
+    writeFileSync(join(dir, 'staged.txt'), 'staged\n')
+    git('add', 'staged.txt')
+    assert.equal(await gitIsDirty(dir), true)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
   }
 })

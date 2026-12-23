@@ -222,8 +222,14 @@ async function git(root, args, opts = {}) {
   return { stdout: String(stdout || ''), stderr: String(stderr || '') }
 }
 
+/**
+ * 工作区是否有会挡住自动更新的已跟踪改动（暂存或未暂存）。
+ * 只看已跟踪文件：--untracked-files=no 让开发笔记、tmp、本地生成的样本/缓存不参与判断。
+ * git pull --ff-only 本身不会覆盖未跟踪文件（真撞上同名新文件时 git 会拒绝并报错），
+ * 失败回滚用的 git reset --hard 也只动已跟踪内容，所以未跟踪文件不需要拦更新。
+ */
 export async function gitIsDirty(root) {
-  const { stdout } = await git(root, ['status', '--porcelain'])
+  const { stdout } = await git(root, ['status', '--porcelain', '--untracked-files=no'])
   return stdout.trim().length > 0
 }
 
