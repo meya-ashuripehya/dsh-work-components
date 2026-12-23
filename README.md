@@ -145,7 +145,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 ## 安装
 
-当前版本为 **0.5.7**，可通过 npm 包 `dsh-work-components@0.5.7` 安装。改动见下文「更新日志」及 [CHANGELOG.md](./CHANGELOG.md)。
+当前版本为 **0.5.8**，可通过 npm 包 `dsh-work-components@0.5.8` 安装。改动见下文「更新日志」及 [CHANGELOG.md](./CHANGELOG.md)。
 
 在 DSH Desktop 里让智能体用内置的 `plugin_manager` 安装 bundle（不要自己在 profile 目录里跑 npm / pnpm，`install_bundle` 会完成包安装和 bundle 选择）：
 
@@ -164,6 +164,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 | 插件版本 | DSH 兼容声明 | 发布状态与验证范围 |
 | --- | --- | --- |
+| `0.5.8` | `0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`（五个精确版本） | 发布版；自更新回滚、配置备份与更新检查开关修复。兼容声明沿用 0.5.7，未重新运行官方宿主门控；真实 Windows + DSH Desktop 自更新未实测 |
 | `0.5.7` | `0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`（五个精确版本） | 发布版；完整检查、生产安装、rc.3 / rc.4 官方门控、50 轮撤回后续写、上下文、工具限制、通道回复恢复及实际安装包的隔离 Web API 通过；真实通道、公网联机和交互界面未实测 |
 | `0.5.6` | `0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`（五个精确版本） | 正式版；rc.3 / rc.4 已通过官方门控、隔离 Web 加载、设置/组件 API、50 轮 JSONL 撤回后续写、预设上下文、工具发现与会话限制、通道回复恢复验证；旧三版本沿用 0.5.5 声明。完整模型对话、Desktop 界面与 UIA 未验证 |
 | `0.5.5` | `0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`（仅这三个精确版本） | 正式版；0.3.0-rc.1 已验证隔离 Web 加载、设置保存与 50 轮 JSONL 撤回后续写；rc.2 已验证隔离 Web 加载、设置/组件 API、50 轮撤回后续写、工具发现、预设上下文过滤及通道回复恢复。完整模型对话、Desktop 界面与 UIA 未验证 |
@@ -511,7 +512,7 @@ DSH 0.3 的新提示在每步进入会话记录前过滤，发送模型请求前
 
 按版本从新到旧整理。最新改动见 [CHANGELOG.md](./CHANGELOG.md)；0.5.0 的中文全文保留在 [docs/release/CHANGELOG-0.5.0.md](./docs/release/CHANGELOG-0.5.0.md)。
 
-### 未发布
+### 0.5.8（2026-12-23）
 
 - 自更新改为可回滚：安装前校验更新包，失败或半装时恢复上一份可用副本，避免宿主因缺少 `package.json` 无法启动。
 - 更新前为 profile 的 `cordis.patch.yml` 等 YAML 留下带时间戳的备份；写后若无法解析或原有条目被清空则自动恢复。
