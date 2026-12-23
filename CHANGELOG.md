@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Make npm self-update transactional: verify the staged package (`package.json`, importable `lib/index.mjs`) before `dsh plugin add`, snapshot the profile install, and restore the previous working copy if the official install fails or leaves a half-installed tree.
+- Back up profile `cordis.patch.yml` and other `cordis*.yml` / `cordis*.yaml` files with a timestamp before update, validate the written YAML, and restore the snapshot if the file is cleared or rewritten into an empty structure.
+- Add settings toggle `autoUpdateCheckEnabled` (default on) so startup update checks can be turned off; manual「检查更新」still works. Failed updates no longer leave the host unable to start because of a missing plugin `package.json`.
+
 ## 0.5.7 (2026-12-18)
 
 - Unify seat and channel settings and show model and preset names in Telegram, QQ and chatroom seat choices. Follow bound-seat route edits without rewriting legacy bot routes when listing settings.

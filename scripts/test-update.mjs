@@ -38,6 +38,12 @@ ok('shouldAutoCheck: always runs (every DSH start)', () => {
   assert.equal(shouldAutoCheck({ lastCheckDate: '2026-10-08' }, '2026-10-09'), true)
 })
 
+ok('shouldAutoCheck: respects autoUpdateCheckEnabled=false', () => {
+  assert.equal(shouldAutoCheck({}, '2026-10-09', { autoUpdateCheckEnabled: false }), false)
+  assert.equal(shouldAutoCheck({}, '2026-10-09', { autoUpdateCheckEnabled: true }), true)
+  assert.equal(shouldAutoCheck({}, '2026-10-09', {}), true)
+})
+
 ok('shouldPromptUpdate: no update', () => {
   assert.equal(shouldPromptUpdate({ updateAvailable: false, latestVersion: '1.0.0' }, {}), false)
 })

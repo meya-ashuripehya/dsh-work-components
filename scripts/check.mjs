@@ -159,6 +159,8 @@ try {
 try {
   execFileSync(process.execPath, ['--test',
     join(root, 'src', 'update-integrity.test.mjs'),
+    join(root, 'src', 'update-safety.test.mjs'),
+    join(root, 'src', 'updater-settings.test.mjs'),
     join(root, 'src', 'download-integrity.test.mjs'),
     join(root, 'src', 'plugin-compatibility.test.mjs'),
     join(root, 'src', 'components', 'desktop', 'broker-install.test.mjs'),
@@ -385,6 +387,13 @@ try {
   execFileSync(process.execPath, ['--test', join(root, 'src', 'channels', 'message-identity.test.mjs'), join(root, 'src', 'channels', 'session-events.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('src/channels/message-identity.test.mjs failed:\n' + String(error.stdout || error.stderr || error.message).split('\n').filter((l) => /^not ok|Error|assert/i.test(l)).slice(0, 20).join('\n'))
+}
+
+{
+  const client = readFileSync(join(root, 'lib', 'client.js'), 'utf8')
+  if (!client.includes('key: "autoUpdateCheckEnabled"')) problems.push('lib/client.js lacks autoUpdateCheckEnabled switch')
+  if (!client.includes('id: "plugin-update"')) problems.push('lib/client.js lacks 通用 › 插件更新 feature')
+  if (!client.includes('auto-check-disabled')) problems.push('lib/client.js must skip the startup update wait when auto check is disabled')
 }
 
 // Session-controls: trajectory rows must soft-hide with the same replace plan as chat.
