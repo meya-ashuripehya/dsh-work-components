@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Git self-update no longer refuses to run because of untracked files. Notes, `tmp/` directories, local samples and caches are left alone by `git pull --ff-only` and by the rollback, so only tracked edits (staged or unstaged) block the update.
+
 ## 0.5.8 (2026-12-23)
 
 - Make npm self-update transactional: verify the staged package (`package.json`, importable `lib/index.mjs`) before `dsh plugin add`, snapshot the profile install, and restore the previous working copy if the official install fails or leaves a half-installed tree.
