@@ -16,7 +16,7 @@
 
 ## 下载
 
-- 插件更新先核对 npm `dist.integrity`（SHA-512）、包名和版本，通过后才调用 `dsh plugin add`。失败不写 profile。
+- 插件更新先核对 npm `dist.integrity`（SHA-512）、包名和版本，并确认包内 `package.json` 与可导入的 `lib/index.mjs`，通过后才调用 `dsh plugin add`。调用前备份当前安装与 profile 的 cordis YAML；命令失败或新包不完整时恢复旧安装。
 - uv 先钉到具体 GitHub tag，再核对上游 `.sha256`。
 - Node 仍使用原有的 SHA-256 校验文件。
 - 桌面经纪人只在用户点击「下载安装」时下载，核对 SHA-256 和 SHA-512。不在 `postinstall` 拉二进制。校验失败不替换已有 exe。仓库里的清单是无哈希模板；发布包里的哈希来自同一次构建、并上传到同一个 GitHub Release 的 exe。

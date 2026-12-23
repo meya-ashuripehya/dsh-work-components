@@ -7,6 +7,7 @@
  *    且不覆盖已安装的 @deepseek-ai 包）→ npm run build。
  *  - npm：已发布包 → 查 registry dist-tags.latest；应用：下载 tarball（字节进度）后经官方
  *    `dsh plugin --profile <name> add <tarball>` 写入 profile（绝不手改 profile package.json）。
+ *    安装前校验包内容并备份当前安装与 cordis YAML；命令失败或新包不完整时回滚。
  *
  * 两种应用完成后均需重启 DeepSeek Harness 才能让已加载的服务端代码生效；client.js 重开设置页即可。
  * 状态落在 dataDir()/update-state.json（上次检查日、忽略版本、进行中的任务）。
@@ -20,6 +21,11 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { dataDir, PACKAGE_ID, pluginRoot, dshHome } from './tools.mjs'
 import { stageVerifiedNpmUpdate } from './update-integrity.mjs'
+import {
+  runTransactionalProfileUpdate,
+  verifyPackedUpdateTarball,
+  verifyPluginPackage,
+} from './update-safety.mjs'
 
 const execFileAsync = promisify(execFile)
 const STATE_FILE = 'update-state.json'
@@ -89,8 +95,13 @@ export function compareSemver(a, b) {
   return 0
 }
 
-/** 每次 DSH/插件启动都应检查；不再按本地日期去重。保留函数供测试与兼容调用。 */
-export function shouldAutoCheck(_state, _today = localDateKey()) {
+/**
+ * 启动时是否自动检查更新。
+ * 默认开启；settings.autoUpdateCheckEnabled === false 时跳过。手动「检查更新」走 force，不受此开关限制。
+ * 不再按本地日期去重。保留函数供测试与兼容调用。
+ */
+export function shouldAutoCheck(_state, _today = localDateKey(), cfg = {}) {
+  if (cfg && cfg.autoUpdateCheckEnabled === false) return false
   return true
 }
 
@@ -293,11 +304,11 @@ export async function checkForUpdate({ force = false, cfg = {}, now = new Date()
   const install = detectInstallKind()
   const currentVersion = install.currentVersion || readPackageVersion()
 
-  if (!force && !shouldAutoCheck(state, today)) {
+  if (!force && !shouldAutoCheck(state, today, cfg)) {
     return {
       ok: true,
       skipped: true,
-      reason: 'already-checked-today',
+      reason: cfg && cfg.autoUpdateCheckEnabled === false ? 'auto-check-disabled' : 'already-checked-today',
       currentVersion,
       installKind: install.kind,
       lastCheckDate: state.lastCheckDate,
@@ -516,44 +527,58 @@ async function applyGitUpdate(install, report) {
       { status: 409, code: 'DIRTY' },
     )
   }
+  const previousHead = (await git(root, ['rev-parse', 'HEAD'])).stdout.trim()
   const beforeDeps = dependencySnapshot(root)
-  report({ state: 'running', step: '正在拉取 origin/main…', progress: 10, mode: 'determinate' })
-  await git(root, ['pull', '--ff-only', 'origin', 'main'], { timeout: 300_000 })
-  report({ step: '正在检查依赖…', progress: 45 })
-  if (!gitDepsChanged(beforeDeps, dependencySnapshot(root))) {
-    report({ step: '依赖清单未变化，保留已安装的 DSH 包', progress: 70 })
-  } else if (existsSync(join(root, 'package-lock.json')) || existsSync(join(root, 'package.json'))) {
-    report({ step: '正在安装依赖（保留已有的 @deepseek-ai 包）…', progress: 55 })
-    let parked = null
-    try {
-      parked = parkInstalledScope(root)
-    } catch (error) {
-      throw new Error(`无法移开已安装的 @deepseek-ai 依赖，已停止更新，避免 npm install 覆盖它们：${error.message}`)
-    }
-    try {
+  try {
+    report({ state: 'running', step: '正在拉取 origin/main…', progress: 10, mode: 'determinate' })
+    await git(root, ['pull', '--ff-only', 'origin', 'main'], { timeout: 300_000 })
+    report({ step: '正在检查依赖…', progress: 45 })
+    if (!gitDepsChanged(beforeDeps, dependencySnapshot(root))) {
+      report({ step: '依赖清单未变化，保留已安装的 DSH 包', progress: 70 })
+    } else if (existsSync(join(root, 'package-lock.json')) || existsSync(join(root, 'package.json'))) {
+      report({ step: '正在安装依赖（保留已有的 @deepseek-ai 包）…', progress: 55 })
+      let parked = null
       try {
-        await runNpmInRoot(root, ['install', '--ignore-scripts', '--no-audit', '--no-fund'], (line) => {
-          report({ step: `正在安装依赖… ${line.slice(0, 80)}`, progress: 60 })
-        })
-      } catch (first) {
-        // 忽略 scripts 失败时再试普通 install；两次都失败时把第一次的错误也带上，便于判断真实原因。
-        try {
-          await runNpmInRoot(root, ['install', '--no-audit', '--no-fund'], (line) => {
-            report({ step: `正在安装依赖… ${line.slice(0, 80)}`, progress: 62 })
-          })
-        } catch (second) {
-          const firstTail = first?.npmTail ? `\n（首次 --ignore-scripts 尝试）\n${first.npmTail}` : ''
-          throw Object.assign(new Error(`${second.message}${firstTail}`), { npmVia: second.npmVia, npmTail: second.npmTail })
-        }
+        parked = parkInstalledScope(root)
+      } catch (error) {
+        throw new Error(`无法移开已安装的 @deepseek-ai 依赖，已停止更新，避免 npm install 覆盖它们：${error.message}`)
       }
-    } finally {
-      restoreInstalledScope(root, parked)
+      try {
+        try {
+          await runNpmInRoot(root, ['install', '--ignore-scripts', '--no-audit', '--no-fund'], (line) => {
+            report({ step: `正在安装依赖… ${line.slice(0, 80)}`, progress: 60 })
+          })
+        } catch (first) {
+          // 忽略 scripts 失败时再试普通 install；两次都失败时把第一次的错误也带上，便于判断真实原因。
+          try {
+            await runNpmInRoot(root, ['install', '--no-audit', '--no-fund'], (line) => {
+              report({ step: `正在安装依赖… ${line.slice(0, 80)}`, progress: 62 })
+            })
+          } catch (second) {
+            const firstTail = first?.npmTail ? `\n（首次 --ignore-scripts 尝试）\n${first.npmTail}` : ''
+            throw Object.assign(new Error(`${second.message}${firstTail}`), { npmVia: second.npmVia, npmTail: second.npmTail })
+          }
+        }
+      } finally {
+        restoreInstalledScope(root, parked)
+      }
     }
+    report({ step: '正在构建…', progress: 80 })
+    await runNpmInRoot(root, ['run', 'build'], (line) => {
+      report({ step: `正在构建… ${line.slice(0, 80)}`, progress: 88 })
+    })
+    await verifyPluginPackage(root, { expectedName: PACKAGE_NAME, importCheck: true })
+  } catch (error) {
+    try {
+      if (previousHead) await git(root, ['reset', '--hard', previousHead], { timeout: 60_000 })
+    } catch (resetError) {
+      throw new Error(`${error.message}；并且无法回到更新前的提交 ${previousHead.slice(0, 12)}：${resetError.message}`)
+    }
+    throw Object.assign(
+      new Error(`${error.message}。已回到更新前的提交，工作区未留下半更新状态。`),
+      { cause: error, rolledBack: true },
+    )
   }
-  report({ step: '正在构建…', progress: 80 })
-  await runNpmInRoot(root, ['run', 'build'], (line) => {
-    report({ step: `正在构建… ${line.slice(0, 80)}`, progress: 88 })
-  })
   report({
     state: 'done',
     step: '更新完成',
@@ -602,10 +627,53 @@ async function applyNpmUpdate(install, targetVersion, report) {
     throw new Error(`更新包校验失败，未写入配置档：${error.message}`)
   }
   const dest = staged.dest
+  const target = staged.meta?.version || targetVersion
+  report({ step: '正在校验更新包内容…', progress: 86 })
+  try {
+    await verifyPackedUpdateTarball(dest, {
+      expectedName: PACKAGE_NAME,
+      expectedVersion: target || undefined,
+      importCheck: true,
+    })
+  } catch (error) {
+    throw new Error(`更新包内容校验失败，未写入配置档：${error.message}`)
+  }
+  const profileDir = install.binding?.profileDir
+  if (!profileDir) {
+    throw Object.assign(
+      new Error('未找到挂载本插件的 DeepSeek Harness 配置档目录，无法在失败时回滚。'),
+      { status: 409 },
+    )
+  }
+  report({ step: '正在备份当前安装与 cordis 配置…', progress: 87 })
+  const backupRoot = join(dataDir(), STAGING_DIR, `rollback-${Date.now()}`)
+  mkdirSync(backupRoot, { recursive: true })
   report({ step: '正在通过官方 dsh 写入配置档…', progress: 88 })
+  try {
+    await runTransactionalProfileUpdate({
+      profileDir,
+      packageName: PACKAGE_NAME,
+      backupRoot,
+      expectedName: PACKAGE_NAME,
+      expectedVersion: target || undefined,
+      importCheck: true,
+      installFn: () => runDshPluginAdd(dsh, profile, dest, report),
+    })
+  } finally {
+    rmSync(backupRoot, { recursive: true, force: true })
+  }
+  report({
+    state: 'done',
+    step: '更新完成',
+    progress: 100,
+    message: '更新完成，重启 DeepSeek Harness 后生效',
+    restartRequired: true,
+  })
+}
+
+function runDshPluginAdd(dsh, profile, dest, report) {
   // Official path: dsh plugin --profile <name> add <tarball>
-  await new Promise((resolve, reject) => {
-    const args = [dsh, 'plugin', '--profile', profile, 'add', dest]
+  return new Promise((resolve, reject) => {
     // On Windows dsh.cmd needs shell or cmd /c
     const child = spawn(process.platform === 'win32' ? 'cmd.exe' : dsh,
       process.platform === 'win32' ? ['/c', dsh, 'plugin', '--profile', profile, 'add', dest] : ['plugin', '--profile', profile, 'add', dest],
@@ -618,13 +686,6 @@ async function applyNpmUpdate(install, targetVersion, report) {
       if (code === 0) resolve()
       else reject(new Error(`dsh plugin add 失败（退出码 ${code}）${err ? '：' + err.trim().slice(0, 180) : ''}`))
     })
-  })
-  report({
-    state: 'done',
-    step: '更新完成',
-    progress: 100,
-    message: '更新完成，重启 DeepSeek Harness 后生效',
-    restartRequired: true,
   })
 }
 
@@ -679,5 +740,6 @@ export const __test = {
   compareSemver,
   shouldAutoCheck,
   shouldPromptUpdate,
+  runDshPluginAdd,
   DWELL_OK,
 }
