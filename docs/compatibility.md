@@ -6,7 +6,7 @@
 
 ## 已对照的门控
 
-规则来自官方 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility`，已对照 0.2.2-rc.5、0.3.0-rc.1、0.3.0-rc.2、0.3.0-rc.3 和 0.3.0-rc.4，移植在 `src/plugin-compatibility.mjs`。单测在 `src/plugin-compatibility.test.mjs`。这五个版本的门控规则一致：有 `engines.dsh` 时只看它。
+规则来自官方 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility`，已对照 0.2.2-rc.5、0.3.0-rc.1、0.3.0-rc.2、0.3.0-rc.3、0.3.0-rc.4 和 0.3.0-rc.5，移植在 `src/plugin-compatibility.mjs`。单测在 `src/plugin-compatibility.test.mjs`。这六个版本的门控规则一致：有 `engines.dsh` 时只看它。
 
 - 自身有 `engines.dsh` 时只看这一条，忽略 peer。
 - 否则只检查名为 `@deepseek-ai/dsh` 或以 `@deepseek-ai/dsh-` 开头的 peer。
@@ -20,6 +20,7 @@
 
 | 运行时 | 门控 | 实机 |
 | --- | --- | --- |
+| `0.3.0-rc.5` | 0.5.9声明匹配 | 官方门控、50 轮 JSONL 撤回后续写、预设上下文、工具发现及会话限制、Telegram/QQ 回复恢复通过；完整检查、冒烟、生产安装和实际安装包的隔离 Web API 验证通过，详见下方记录 |
 | `0.3.0-rc.4` | 0.5.6 的声明匹配 | 官方门控、隔离 Web 启动、设置/组件 API 200、50 轮 JSONL 撤回后续写、预设上下文、工具发现与会话限制及 Telegram/QQ 回复恢复通过 |
 | `0.3.0-rc.3` | 0.5.6 的声明匹配 | 官方门控、隔离 Web 启动、设置/组件 API 200、50 轮 JSONL 撤回后续写、预设上下文、工具发现与会话限制及 Telegram/QQ 回复恢复通过 |
 | `0.3.0-rc.2` | 0.5.5 的声明匹配 | 官方门控、隔离 Web 启动、设置/组件 API 200、50 轮 JSONL 撤回后续写、预设上下文、工具发现及 Telegram/QQ 回复恢复通过 |
@@ -28,10 +29,15 @@
 | `0.2.1-rc.5` | 不匹配，不再宣称 | 上一轮对照过门控，没有完成隔离安装 |
 | `0.2.0-rc.2` | 不匹配，未验证 | 未运行 |
 | `0.2.0` | 不匹配，不宣称兼容 | 未运行 |
-| 其他 DSH 版本（含 `0.3.0-alpha.1`、`0.3.0-rc.5`、`0.3.0`） | 不匹配，不宣称 | 未运行 |
+| 后续 0.3.x（如 `0.3.0-rc.6`、`0.3.0`、`0.3.1`） | 0.5.9 策略允许加载，以保持自动更新可用 | 未运行，不记为实测通过 |
+| `0.3.0-alpha.1`、0.4.x（含 alpha / RC）及其他未覆盖版本 | 不匹配 | 未运行 |
 | 2026-11-25 本机 Desktop | 当时 `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app.asar` 是 `@deepseek-ai/dsh-desktop` `0.2.2-rc.5` | 历史验证记录，不代表当前安装版本 |
 
 捆绑进 `devDependencies` 的宿主包没有抄进 `peerDependencies`。
+
+## rc.5 验证
+
+0.5.9采用 `0.2.2-rc.5 || >=0.3.0-rc.1 <0.4.0-0`：允许从 rc.1 起的后续 0.3.x 加载，使插件自身的自动更新保持可用；0.4 的预发布与正式版本均被拒绝。实测证据仍只覆盖列出的具体版本，未验证版本不因此记为通过。已经发布的 0.5.8 包不会因此自动兼容 rc.5。验证使用独立官方宿主与 Node 24.22.3，不访问本机配置、预设或会话。机器记录见 [compatibility-0.5.9-rc5.json](./release/compatibility-0.5.9-rc5.json)。真实模型对话、外部 QQ/Telegram 收发、Desktop 更新退出确认、交互界面和 SQLite 物理撤回仍未实测。
 
 ## rc.3 / rc.4 验证
 

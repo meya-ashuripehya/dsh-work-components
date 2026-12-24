@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.5.9 (2026-12-24)
+
+- Bundle After Effects with Windows / AE 26.0 verification evidence, configurable transport and timeout, and silent automatic connection checks. Keep it disabled by default.
+
+- Allow DSH `0.2.2-rc.5` and the 0.3 release line (`>=0.3.0-rc.1 <0.4.0-0`) so same-line host updates do not disable the plugin and its own updater. Keep verified runtime evidence separate from the loading policy; reject 0.4 prereleases and later versions. Verify the policy with the official gate.
+- Forward MCP execution cancellation signals through local-component workers, including timeout and disposal cancellation, to support the current DSH MCP client.
 
 - Git self-update no longer refuses to run because of untracked files. Notes, `tmp/` directories, local samples and caches are left alone by `git pull --ff-only` and by the rollback, so only tracked edits (staged or unstaged) block the update.
 

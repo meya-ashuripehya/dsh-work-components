@@ -107,10 +107,22 @@ function safeJson(value) {
   }
 }
 
-function hostCall(op, args) {
+function hostCall(op, args, signal) {
+  if (signal?.aborted) return Promise.reject(signal.reason)
   return new Promise((resolve, reject) => {
     const reqId = nextHostReq++
-    pendingHost.set(reqId, { resolve, reject })
+    const cleanup = () => signal?.removeEventListener('abort', cancel)
+    const cancel = () => {
+      if (!pendingHost.delete(reqId)) return
+      cleanup()
+      send({ type: 'host-cancel', reqId })
+      reject(signal.reason)
+    }
+    pendingHost.set(reqId, {
+      resolve: (value) => { cleanup(); resolve(value) },
+      reject: (error) => { cleanup(); reject(error) },
+    })
+    signal?.addEventListener('abort', cancel, { once: true })
     send({ type: 'host-call', reqId, op, args })
   })
 }
@@ -126,7 +138,7 @@ function buildToolsProxy(toolNames) {
     view: () => ({ visible }),
     schemas: () => names.map((name) => ({ name })),
     get: (fullName) => ({
-      execute: async (callArgs = {}) => hostCall('mcpExecute', { fullName, args: callArgs }),
+      execute: async (callArgs = {}, execution = {}) => hostCall('mcpExecute', { fullName, args: callArgs }, execution.signal),
     }),
   }
 }
