@@ -14,6 +14,7 @@ import blender from './blender/index.mjs'
 import unity from './unity/index.mjs'
 import figma from './figma/index.mjs'
 import photoshop from './photoshop/index.mjs'
+import aftereffects from './aftereffects/index.mjs'
 import chrome from './chrome/index.mjs'
 import godot from './godot/index.mjs'
 import windows from './windows/index.mjs'
@@ -47,6 +48,7 @@ import * as blenderMod from './blender/index.mjs'
 import * as unityMod from './unity/index.mjs'
 import * as figmaMod from './figma/index.mjs'
 import * as photoshopMod from './photoshop/index.mjs'
+import * as aftereffectsMod from './aftereffects/index.mjs'
 import * as chromeMod from './chrome/index.mjs'
 import * as godotMod from './godot/index.mjs'
 import * as windowsMod from './windows/index.mjs'
@@ -86,6 +88,7 @@ const BUNDLED_ENTRIES = [
   { component: unity, mod: unityMod },
   { component: figma, mod: figmaMod },
   { component: photoshop, mod: photoshopMod },
+  { component: aftereffects, mod: aftereffectsMod },
   { component: chrome, mod: chromeMod },
   { component: godot, mod: godotMod },
   { component: windows, mod: windowsMod },

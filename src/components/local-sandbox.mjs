@@ -93,6 +93,7 @@ class LocalComponentChild {
     this.dead = false
     /** @type {Array<null | { task?: any, hooks?: any, tools?: any }>} */
     this.hostHandlerStack = []
+    this.hostExecutions = new Map()
   }
 
   async start(discoverTimeoutMs = LOCAL_DISCOVER_TIMEOUT_MS) {
@@ -110,6 +111,8 @@ class LocalComponentChild {
     })
     this.child.on('message', (msg) => { void this.#onMessage(msg) })
     this.child.on('exit', (code, signal) => {
+      for (const controller of this.hostExecutions.values()) controller.abort()
+      this.hostExecutions.clear()
       this.dead = true
       liveChildren.delete(this)
       const err = new Error(`local component "${this.dirName}" child exited (code=${code}, signal=${signal})`)
@@ -188,6 +191,10 @@ class LocalComponentChild {
 
   async #onMessage(msg) {
     if (!msg || typeof msg !== 'object') return
+    if (msg.type === 'host-cancel') {
+      this.hostExecutions.get(msg.reqId)?.abort()
+      return
+    }
     if (msg.type === 'call-ok' || msg.type === 'call-err') {
       const p = this.pending.get(msg.reqId)
       if (!p) return
@@ -198,13 +205,15 @@ class LocalComponentChild {
       return
     }
     if (msg.type === 'host-call' || msg.type === 'host-event') {
+      const controller = msg.op === 'mcpExecute' ? new AbortController() : null
+      if (controller) this.hostExecutions.set(msg.reqId, controller)
       try {
-        const value = await this.#handleHost(msg.op, msg.args || {})
-        if (msg.type === 'host-call') {
+        const value = await this.#handleHost(msg.op, msg.args || {}, controller?.signal)
+        if (msg.type === 'host-call' && this.child?.connected) {
           this.child?.send({ type: 'host-result', reqId: msg.reqId, ok: true, value: value ?? null })
         }
       } catch (error) {
-        if (msg.type === 'host-call') {
+        if (msg.type === 'host-call' && this.child?.connected) {
           this.child?.send({
             type: 'host-result',
             reqId: msg.reqId,
@@ -212,6 +221,8 @@ class LocalComponentChild {
             error: String(error?.message ?? error),
           })
         }
+      } finally {
+        if (controller) this.hostExecutions.delete(msg.reqId)
       }
     }
   }
@@ -228,7 +239,7 @@ class LocalComponentChild {
     return null
   }
 
-  async #handleHost(op, args) {
+  async #handleHost(op, args, signal) {
     const h = this.#handlersFor(op)
     if (!h) {
       // Late / nested fire-and-forget must not fail the install IPC.
@@ -266,7 +277,8 @@ class LocalComponentChild {
         if (!def || typeof def.execute !== 'function') {
           throw new Error(`未注册工具 ${args.fullName}`)
         }
-        return await def.execute(args.args || {}, {})
+        const deadline = AbortSignal.timeout(LOCAL_CALL_TIMEOUT_MS)
+        return await def.execute(args.args || {}, { signal: signal ? AbortSignal.any([signal, deadline]) : deadline })
       }
       default:
         throw new Error(`unknown host op: ${op}`)
@@ -308,6 +320,8 @@ class LocalComponentChild {
   }
 
   kill(reason) {
+    for (const controller of this.hostExecutions.values()) controller.abort()
+    this.hostExecutions.clear()
     if (!this.child) return
     try { this.child.send({ type: 'shutdown' }) } catch { /* ignore */ }
     try { this.child.kill() } catch { /* ignore */ }

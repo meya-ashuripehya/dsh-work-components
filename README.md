@@ -14,6 +14,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 | Blender | [mcp-for-blender](https://github.com/ahujasid/blender-mcp)（PyPI） | `mcp__blender__` | Blender 开着并启用对应插件 |
 | Unity | [mcp-for-unity / mcpforunityserver](https://github.com/CoplayDev/unity-mcp)（Coplay） | `mcp__unity__` | Unity 编辑器装了 MCP for Unity 包并开着工程 |
 | Figma | [figma-console-mcp](https://github.com/southleft/figma-console-mcp)（npm；也可改连官方桌面版 MCP） | `mcp__figma__` | Figma 桌面版 + Desktop Bridge（console）或 Dev Mode 官方 MCP |
+| After Effects（已验证） | [ae-mcp-pro](https://github.com/Yavinesh2025/ae-mcp-pro)（默认 1.0.0） | `mcp__aftereffects__` | Windows / AE 26.0 已实测连接、动画、保存与渲染；[设置说明](./docs/aftereffects.md) |
 | Photoshop | [@alisaitteke/photoshop-mcp](https://github.com/alisaitteke/photoshop-mcp)（npm，COM / ExtendScript） | `mcp__photoshop__` | Windows（或 macOS）装有 Photoshop 并开着 |
 | Chrome | [chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp)（npm） | `mcp__chrome__` | 本机 Google Chrome；可独立启动或连已有实例 |
 | Windows | [Windows-MCP](https://github.com/CursorTouch/Windows-MCP)（PyPI） | `mcp__windows__` | Windows；stdio 由插件拉起，或连已有 HTTP 服务 |
@@ -145,7 +146,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 ## 安装
 
-当前版本为 **0.5.8**，可通过 npm 包 `dsh-work-components@0.5.8` 安装。改动见下文「更新日志」及 [CHANGELOG.md](./CHANGELOG.md)。
+当前版本为 **0.5.9**，兼容声明覆盖 DSH 0.3 系列（从 `0.3.0-rc.1` 起），已实测至 `0.3.0-rc.5`。通过 npm 包 `dsh-work-components@0.5.9` 安装；已被版本门控拦截的 0.5.8 需手动更新一次。改动见下文「更新日志」及 [CHANGELOG.md](./CHANGELOG.md)。
 
 在 DSH Desktop 里让智能体用内置的 `plugin_manager` 安装 bundle（不要自己在 profile 目录里跑 npm / pnpm，`install_bundle` 会完成包安装和 bundle 选择）：
 
@@ -160,10 +161,11 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 
 ### DSH 版本兼容表
 
-兼容范围来自各版本实际安装包中的 `engines.dsh` 与可选 peer 声明；表中“验证”只覆盖列出的项目，不代表全部功能通过实测。更新插件不会改变旧版本安装包的声明。
+0.5.9 起，声明范围用于允许同系列更新后继续加载并运行自动更新；后续 0.3.x 获准加载不等于已经实测。0.4 的 alpha、RC 和正式版均不在范围内。兼容范围来自各版本实际安装包中的 `engines.dsh` 与可选 peer 声明；表中“验证”只覆盖列出的项目，不代表全部功能通过实测。更新插件不会改变旧版本安装包的声明。
 
 | 插件版本 | DSH 兼容声明 | 发布状态与验证范围 |
 | --- | --- | --- |
+| `0.5.9` | `0.2.2-rc.5` 或 `>=0.3.0-rc.1 <0.4.0-0` | AE 已纳入正式组件，Windows / AE 26.0 已实测；rc.5 官方门控、50 轮撤回后续写、预设上下文、工具限制及通道回复恢复通过；完整检查、冒烟、生产安装和实际安装包的隔离 Web API 验证通过；详见兼容记录。真实模型对话、外部通道收发及 Desktop UI 未实测 |
 | `0.5.8` | `0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`（五个精确版本） | 发布版；自更新回滚、配置备份与更新检查开关修复。兼容声明沿用 0.5.7，未重新运行官方宿主门控；真实 Windows + DSH Desktop 自更新未实测 |
 | `0.5.7` | `0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`（五个精确版本） | 发布版；完整检查、生产安装、rc.3 / rc.4 官方门控、50 轮撤回后续写、上下文、工具限制、通道回复恢复及实际安装包的隔离 Web API 通过；真实通道、公网联机和交互界面未实测 |
 | `0.5.6` | `0.2.2-rc.5`、`0.3.0-rc.1`、`0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0-rc.4`（五个精确版本） | 正式版；rc.3 / rc.4 已通过官方门控、隔离 Web 加载、设置/组件 API、50 轮 JSONL 撤回后续写、预设上下文、工具发现与会话限制、通道回复恢复验证；旧三版本沿用 0.5.5 声明。完整模型对话、Desktop 界面与 UIA 未验证 |
@@ -173,7 +175,7 @@ English: a DeepSeek Harness plugin that mounts MCP servers for work software. We
 | `0.5.0`、`0.5.1` | `0.2.2-rc.5` | 历史标签中的声明；目前 npm 注册表不再提供这些版本，GitHub Release 为草稿 |
 | `0.5.2` | `0.2.2-rc.5` | 历史候选；曾完成隔离 Web 安装、启动、设置保存、停用、移除和重装验证；当前无 npm 版本 |
 
-2026-12-13 核对：官方 npm `latest` 为 `0.2.2-rc.5`，`next` 为 `0.3.0-rc.1`。DSH 0.3.0-rc.1 自身要求 Node `^24.22.3 || >=26.13.1`，插件的较低 Node 下限不能替代宿主要求。其他 RC、alpha 与稳定版不自动包含在兼容范围内。
+2026-12-13 核对：官方 npm `latest` 为 `0.2.2-rc.5`，`next` 为 `0.3.0-rc.1`。DSH 0.3.0-rc.1 自身要求 Node `^24.22.3 || >=26.13.1`，插件的较低 Node 下限不能替代宿主要求。旧版本采用精确声明；0.5.9 起的加载范围及实测范围以表格为准。
 
 0.3.0-rc.1 的适配范围为默认 JSONL 存储。可选 SQLite 后端的物理撤回尚不支持，插件会在修改记录前拒绝操作；不会把旧 JSONL 副本当作当前数据库修改。更多证据与限制见 [兼容性说明](./docs/compatibility.md)。
 
@@ -250,6 +252,7 @@ DSH 设置里的「工作组件」页：首页是功能列表（按分组），�
 | Unity | 进程 Unity | 已注册工具 + 按 `~/.unity-mcp`（或 `UNITY_MCP_STATUS_DIR`）端口文件与默认 6400 做桥接 ping |
 | Figma（console） | 进程 Figma（不含 figma_agent） | `figma_get_status` 中 `transport.websocket.available` |
 | Figma（官方） | 进程 Figma | TCP 连官方 MCP 地址（默认 `127.0.0.1:3845`） |
+| After Effects | AE 进程与 MCP 工具目录 | 自动检查不执行脚本；显式 direct 工具调用可能激活 AE |
 | Photoshop | 进程 Photoshop | `photoshop_ping` 成功（`PSMCP_FEEDBACK=0`、`ANALYTICS_DISABLED=1`） |
 | Chrome（launch） | chrome-devtools-mcp 专用配置目录被 Chrome 占用 | `list_pages` 成功（未占用时不调，避免拉起 Chrome） |
 | Chrome（autoConnect） | chrome + 渠道默认配置目录有 `DevToolsActivePort` 且端口开 | `list_pages` 成功 |

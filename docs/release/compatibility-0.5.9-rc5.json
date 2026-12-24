@@ -1,0 +1,147 @@
+{
+  "version": "0.5.9",
+  "published": false,
+  "certified": false,
+  "date": "2026-12-24",
+  "runtime": "0.3.0-rc.5",
+  "node": "24.22.3",
+  "scope": "Isolated official host; no live user profile, model calls or external channel sends",
+  "compatibility": {
+    "runtime": "0.3.0-rc.5",
+    "node": "24.22.3",
+    "officialGate": "pass",
+    "localGateParity": "pass",
+    "allFourNativeVerifiers": "pass"
+  },
+  "sessions": {
+    "runtime": "0.3.0-rc.5",
+    "node": "v24.22.3",
+    "turns": 50,
+    "presetSelection": "pass",
+    "jsonlWriteAndRead": "pass",
+    "physicalRecall": "pass",
+    "officialReopenAfterRecall": "pass",
+    "appendAfterRecall": "pass"
+  },
+  "context": {
+    "runtime": "0.3.0-rc.5",
+    "network": "none",
+    "nativeModelSelectionMiddleware": "pass",
+    "scopedPrependOrdering": "pass",
+    "turns": 50,
+    "beforeAdmissionFilter": "pass",
+    "literalUserText": "pass",
+    "presetSwitch": "pass",
+    "unloadRestoresNativeBehavior": "pass"
+  },
+  "toolCatalog": {
+    "runtime": "0.3.0-rc.5",
+    "network": "none",
+    "registry": "official ToolsService + NativeToolRegistry",
+    "cardToolCount": 5,
+    "enabledDiscovery": "pass",
+    "reportedQuery": "pass",
+    "exactCardOpen": "pass",
+    "scopedRestrictions": "pass",
+    "allToolsDenied": "pass",
+    "disabledRemoval": "pass"
+  },
+  "channelReplies": {
+    "runtime": "0.3.0-rc.5",
+    "node": "v24.22.3",
+    "network": "mocked",
+    "session": "official Session + ArraySessionData",
+    "telegramFinalReply": "pass",
+    "qqFinalReply": "pass",
+    "shutdownReplyReconciliation": "pass"
+  },
+  "notRun": [
+    "Desktop update shutdown acknowledgement",
+    "Desktop/browser UI interaction",
+    "live model turn",
+    "Telegram/QQ external delivery",
+    "SQLite physical recall"
+  ],
+  "web": {
+    "runtime": "0.3.0-rc.5",
+    "boot": "pass",
+    "plugin": "production tarball install",
+    "APIs": [
+      {
+        "path": "/dsh-workbench/api/settings",
+        "status": 200
+      },
+      {
+        "path": "/dsh-workbench/api/components",
+        "status": 200
+      }
+    ]
+  },
+  "productionInstall": {
+    "status": "pass",
+    "hostPackages": []
+  },
+  "build": "pass",
+  "fullCheck": {
+    "status": "pass",
+    "node": "v22.23.4",
+    "command": "npm run check",
+    "cardSource": "process-local Git mapping to the fixed cached upstream commit",
+    "upstreamCommit": "d7d0a957baf4cc7225a50522adb0164bf130a9d0"
+  },
+  "smoke": "pass",
+  "packageContractAndPrivacyScan": "pass",
+  "sizeLimit": "pass",
+  "reproduce": [
+    "node scripts/verify-dsh-0.3.mjs --host-dir <isolated-rc5-host> --home <new-home> --report <sessions.json>",
+    "node scripts/verify-dsh-context.mjs --host-dir <isolated-rc5-host> --report <context.json>",
+    "node scripts/verify-dsh-tools.mjs --host-dir <isolated-rc5-host> --report <tools.json>",
+    "node scripts/verify-dsh-channel-replies.mjs --host-dir <isolated-rc5-host> --report <replies.json>"
+  ],
+  "codeSha256": {
+    "package.json": "1be12751d5c44ead537b884bebe4630701ea6500c461f30ef39fffd844d9a11f",
+    "lib/index.mjs": "6e2122252cbf975fb4aa6940fdcf528605a488324c3308e00ec4baa4a12edce9",
+    "lib/client.js": "89b5a1d3cc8a3b72ba7ded5fa4574311d83b87f731aa74e9b9a7e19440d9ef27",
+    "lib/channel-telegram.mjs": "df0b978749833cdd1cc8bf7633a2327a3be6672fac45a292c55b610f067eee05",
+    "lib/channel-qq.mjs": "77cab3ea057594a15fea5b2a0791a0fe67ff1855c2d29dbe5a4fcd4592403d8a",
+    "lib/local-loader-worker.mjs": "91b1cf7a416efab4cb59f186fe91914016853631e27dfc56faae88e2435da3aa",
+    "src/plugin-compatibility.mjs": "0e5ff0975d1466b5f5abb82220cb58b655297443645fc50cbcb8cc0e274935fc",
+    "src/components/aftereffects/index.mjs": "458e57b31f99e335802bffbfd9e5356c36f85676aef9668cf7e983cbff89a38f"
+  },
+  "loadingPolicy": {
+    "range": "0.2.2-rc.5 || >=0.3.0-rc.1 <0.4.0-0",
+    "purpose": "Keep the plugin and its updater loadable across subsequent 0.3 releases",
+    "officialGate": "pass",
+    "admitted": [
+      "0.2.2-rc.5",
+      "0.3.0-rc.1",
+      "0.3.0-rc.5",
+      "0.3.0-rc.6",
+      "0.3.0-rc.100",
+      "0.3.0",
+      "0.3.1",
+      "0.3.99"
+    ],
+    "denied": [
+      "0.2.2-rc.4",
+      "0.2.3",
+      "0.3.0-alpha.1",
+      "0.4.0-alpha.1",
+      "0.4.0-rc.1",
+      "0.4.0",
+      "1.0.0"
+    ],
+    "note": "Gate simulation only; later runtimes are not installed or functionally verified"
+  },
+  "stage": "pre-publication verification",
+  "afterEffects": {
+    "maturity": "verified",
+    "scope": "Windows 11 / After Effects 26.0 / ae-mcp-pro 1.0.0",
+    "evidence": "docs/aftereffects.md",
+    "automaticProbe": "20 repetitions without any tool execution",
+    "notVerified": [
+      "macOS",
+      "every individual upstream tool"
+    ]
+  }
+}

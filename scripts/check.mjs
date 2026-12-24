@@ -13,6 +13,18 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const problems = []
 
 try {
+  execFileSync(process.execPath, ['--test', join(root, 'src/components/aftereffects/index.test.mjs')], { stdio: 'pipe' })
+} catch (error) {
+  problems.push('After Effects component tests failed:\n' + String(error.stdout || error.stderr || error.message))
+}
+
+try {
+  execFileSync(process.execPath, ['--test', join(root, 'src/components/local-sandbox.test.mjs')], { stdio: 'pipe' })
+} catch (error) {
+  problems.push('local component MCP probe failed:\n' + String(error.stdout || error.stderr || error.message))
+}
+
+try {
   execFileSync(process.execPath, ['--test', join(root, 'src/channels/seat-routing.test.mjs'), join(root, 'src/channels/manual-bind.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('channel seat routing / manual bind failed:\n' + String(error.stdout || error.stderr || error.message))

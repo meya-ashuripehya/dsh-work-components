@@ -1,5 +1,5 @@
 /**
- * 已对照 @deepseek-ai/dsh-app-boot 0.2.2-rc.5、0.3.0-rc.1、0.3.0-rc.2、0.3.0-rc.3、0.3.0-rc.4 的 evaluatePluginCompatibility。
+ * 已对照 @deepseek-ai/dsh-app-boot 0.2.2-rc.5、0.3.0-rc.1、0.3.0-rc.2、0.3.0-rc.3、0.3.0-rc.4、0.3.0-rc.5 的 evaluatePluginCompatibility。
  * 自身 engines.dsh 单独决定，有它时忽略 peerDependencies。
  * 否则只比较名为 @deepseek-ai/dsh 或以 @deepseek-ai/dsh- 开头的 peer。
  * peer 上的 workspace:^、workspace:~、workspace:* 表示当前运行时；engines.dsh 不接受这三种写法。
