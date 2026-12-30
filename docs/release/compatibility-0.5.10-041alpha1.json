@@ -1,0 +1,146 @@
+{
+  "version": "0.5.10",
+  "published": false,
+  "certified": false,
+  "runtime": "0.4.1-alpha.1",
+  "node": "24.22.3",
+  "scope": "Official isolated host and synthetic sessions; read-only local custom preset declarations copied into an isolated profile. No live profile edits, model calls or external channel sends.",
+  "gate": {
+    "runtime": "0.4.1-alpha.1",
+    "node": "v24.22.3",
+    "officialGate": "pass",
+    "localGateParity": "pass",
+    "loadingRange": "0.2.2-rc.5 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "accepted": [
+      "0.2.2-rc.5",
+      "0.3.0-rc.1",
+      "0.3.0-rc.5",
+      "0.4.0-rc.1",
+      "0.4.0-rc.2",
+      "0.4.1-alpha.1",
+      "0.4.1",
+      "0.4.99"
+    ],
+    "rejected": [
+      "0.4.0-alpha.1",
+      "0.5.0-alpha.1",
+      "0.5.0-rc.1",
+      "0.5.0"
+    ],
+    "note": "Version admission simulations do not prove functional compatibility"
+  },
+  "sessions": {
+    "runtime": "0.4.1-alpha.1",
+    "node": "v24.22.3",
+    "turns": 50,
+    "presetSelection": "pass",
+    "jsonlWriteAndRead": "pass",
+    "physicalRecall": "pass",
+    "officialReopenAfterRecall": "pass",
+    "appendAfterRecall": "pass"
+  },
+  "context": {
+    "runtime": "0.4.1-alpha.1",
+    "network": "none",
+    "nativeModelSelectionMiddleware": "pass",
+    "scopedPrependOrdering": "pass",
+    "turns": 50,
+    "beforeAdmissionFilter": "pass",
+    "literalUserText": "pass",
+    "presetSwitch": "pass",
+    "unloadRestoresNativeBehavior": "pass"
+  },
+  "toolCatalog": {
+    "runtime": "0.4.1-alpha.1",
+    "network": "none",
+    "registry": "official ToolsService + NativeToolRegistry",
+    "cardToolCount": 5,
+    "enabledDiscovery": "pass",
+    "reportedQuery": "pass",
+    "exactCardOpen": "pass",
+    "scopedRestrictions": "pass",
+    "allToolsDenied": "pass",
+    "disabledRemoval": "pass"
+  },
+  "channelReplies": {
+    "runtime": "0.4.1-alpha.1",
+    "node": "v24.22.3",
+    "network": "mocked",
+    "session": "official Session + ArraySessionData",
+    "telegramFinalReply": "pass",
+    "qqFinalReply": "pass",
+    "shutdownReplyReconciliation": "pass"
+  },
+  "mcp": {
+    "officialClient": "0.4.1-alpha.1",
+    "legacyHandshake": "pass",
+    "listingAndCall": "pass",
+    "cleanupAndRemount": "pass",
+    "builtinManagerCoexistence": "pass"
+  },
+  "customPresets": {
+    "total": 14,
+    "custom": 10,
+    "broken": 0
+  },
+  "build": "pass",
+  "fullCheck": "pass",
+  "smoke": "pass",
+  "compatibilityAndMcpUnitTests": 11,
+  "productionInstall": {
+    "status": "pass",
+    "hostPackages": []
+  },
+  "web": {
+    "runtime": "0.4.1-alpha.1",
+    "boot": "pass",
+    "plugin": "production tarball install",
+    "APIs": [
+      {
+        "path": "/dsh-workbench/api/settings",
+        "status": 200
+      },
+      {
+        "path": "/dsh-workbench/api/components",
+        "status": 200
+      },
+      {
+        "path": "/dsh-workbench/api/dsh/presets",
+        "status": 200
+      }
+    ]
+  },
+  "packageContract": "pass",
+  "oldHostRegression": {
+    "runtime": "0.4.0-rc.1",
+    "fourNativeVerifiers": "pass",
+    "productionTarballWeb": "pass",
+    "mcpClient": "0.3.0-rc.5: pass"
+  },
+  "notRun": [
+    "Live Desktop UI and update shutdown",
+    "Live model turn",
+    "External QQ/Telegram delivery",
+    "SQLite physical recall",
+    "Every external work application"
+  ],
+  "codeSha256": {
+    "package.json": "3574f6c7ffdd68239c6d4234497868285129e6c940f5ca95f5b04b77ac4e4dd6",
+    "lib/index.mjs": "458a36942bd0bd45455f03a784a5f37405141b3a2e82b3aca506eae4302abb4a",
+    "lib/client.js": "76d68d0deba310f389182a47638cca7e8d23348399f6b94b5f4cc46446a3ee1d",
+    "lib/channel-telegram.mjs": "924af204086df981a25a4ed66e6c6e04f7f34d9d576b8b17818609c8fd99da07",
+    "lib/channel-qq.mjs": "f2498023300a3cf174e2b57c66a2b6699b3d3e0ed02bf34231b32d1d16bfd496",
+    "lib/mcp-stdio-bridge.mjs": "6966dcb1f8c53d96c7bdb971513266954422c48ca17fbc172dd78632e7a45ca6",
+    "src/cordis-compat.mjs": "04b48787afe1de0052155b53815a38ef934a233825dcbd903da999e6274564ac",
+    "src/components/mcp-runtime.mjs": "a8c022347041f6d2fa104d51487cc2d594e87dae5ed27f2aed1d23d4d42bd631",
+    "src/components/manager.mjs": "ffce0c7ed77c78c9889bf5d702ad72be1b9b6c3940ba0f4c47eeae2381840831",
+    "src/host-context/cwd.mjs": "e493303f752136a9589e0ac841996f3af887948a0b5a4eb9dd839f277078e038"
+  },
+  "stage": "pre-publication validation",
+  "gmailProxy": {
+    "tests": 11,
+    "authenticatedConnect": "pass",
+    "settingsMasking": "pass",
+    "externalEmailDelivery": "not-run"
+  }
+}

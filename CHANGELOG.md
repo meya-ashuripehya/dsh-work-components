@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.10 (2026-12-30)
+
+- Add a masked Gmail-specific proxy setting with HTTP(S) CONNECT authentication, environment fallback and explicit direct mode. Verify proxy authorization, tunnel behavior and credential masking without external email delivery.
+- Ensure the stdio gateway also terminates servers that ignore stdin closure and SIGTERM; cover negotiation, message/cancellation forwarding and process cleanup in release checks.
+
+- Adapt runtime feature and channel mounting to Cordis `ctx.use()` while retaining `ctx.plugin()` on older hosts. Verify DSH 0.4.1-alpha.1 session continuation after recall, preset context filtering, tool discovery and restrictions, MCP lifecycle, and mocked channel reply recovery; verify all ten local custom preset declarations in an isolated profile.
+
+- Use the runtime-managed MCP host API when available, surface handshake/reconnection failures, bound initial startup to 30 seconds, and await confirmed cleanup before replacing components. Preserve the legacy mounting path on older hosts.
+- Route managed stdio servers through an initialize-based compatibility gateway on the new MCP host API, preventing older FastMCP servers that ignore `server/discover` from hanging during negotiation. HTTP servers retain the host's negotiation.
+
+- Extend the host loading policy to `>=0.4.0-rc.1 <0.5.0-0`, keeping the previous 0.2/0.3 coverage. Verify against an isolated official 0.4.0-rc.1 host; future 0.4 versions admitted by policy are not recorded as functionally verified.
+
+- Suppress host PTC startup/reset notices (`ptc-mode`) for tool-free presets, before message admission and when building requests from existing history. Preserve literal user text and recovery notices for tool-enabled presets.
+
 ## 0.5.9 (2026-12-24)
 
 - Bundle After Effects with Windows / AE 26.0 verification evidence, configurable transport and timeout, and silent automatic connection checks. Keep it disabled by default.

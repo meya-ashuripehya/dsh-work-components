@@ -33,12 +33,16 @@ const SERVER = join(pluginRoot(), 'lib', 'gmail-server.mjs')
  */
 const PROXY_KEYS = ['GMAIL_PROXY', 'HTTPS_PROXY', 'HTTP_PROXY', 'ALL_PROXY', 'NO_PROXY']
 
-function proxyEnv() {
+function proxyEnv(cfg = {}) {
   const out = {}
   for (const key of PROXY_KEYS) {
     const value = process.env[key]
     if (value) out[key] = value
   }
+  // Gmail 专用代理优先于宿主环境。Decodo 等带账号密码的地址直接填完整 URL：
+  // http://用户名:密码@主机:端口；填 direct 强制直连。
+  const configured = String(cfg?.gmailProxy || '').trim()
+  if (configured) out.GMAIL_PROXY = configured
   return out
 }
 
@@ -50,7 +54,7 @@ export const component = {
   serverName: 'gmail',
   summary: meta.summary,
   builtin: true,
-  keys: ['gmailEnabled', 'gmailAddress', 'gmailAppPassword', 'nodePath'],
+  keys: ['gmailEnabled', 'gmailAddress', 'gmailAppPassword', 'gmailProxy', 'nodePath'],
   installed() { return true },
   launch(cfg) {
     if (!cfg.gmailEnabled) return OFF
@@ -64,7 +68,7 @@ export const component = {
       source: 'managed',
       runtime: `Node ${node.version}，随插件提供`,
       config: stdio('gmail', node.path, [SERVER], {
-        env: { ...node.env, ...proxyEnv(), GMAIL_ADDRESS: account.address, GMAIL_APP_PASSWORD: account.password },
+        env: { ...node.env, ...proxyEnv(cfg), GMAIL_ADDRESS: account.address, GMAIL_APP_PASSWORD: account.password },
       }),
     }
   },

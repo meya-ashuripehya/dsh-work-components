@@ -1,3 +1,4 @@
+import { mountPlugin } from '../../cordis-compat.mjs'
 /**
  * QQ 通道运行时（单独打包为 lib/channel-qq.mjs，只在「通道 › QQ」启用时才被动态 import）。
  *
@@ -8,7 +9,7 @@
  *   - channel-harness → 入站路由 / 回复管线。
  *   - channel-qq → 官方腾讯 SDK 网关（C2C 流式 + 群缓冲）。
  *
- * 挂载在本插件 ctx.plugin() 的 fork 下；关闭「启用」或卸载时整棵 dispose。
+ * 挂载在本插件的子插件下；关闭「启用」或卸载时整棵 dispose。
  * v1 不做聊天室互斥、棋牌出站（见 docs/qq-channel-component.md）。未授权私聊/群聊发现：pending-discover（本文件 observe → notePendingDiscover）。
  */
 import { apply as applyChannelCore } from '@wsz987/channel-core/plugin'
@@ -384,7 +385,7 @@ export function startQQ(ctx, options) {
     } catch { /* never break inbound */ }
   }
 
-  const fork = ctx.plugin({
+  const fork = mountPlugin(ctx, {
     name: 'dsh-workbench-qq',
     apply(sub) {
       // Isolate channels so Telegram+QQ can each provide ChannelService without sharing
@@ -392,11 +393,11 @@ export function startQQ(ctx, options) {
       // Bindings/storage still share ~/.dsh/dsh-channels via resolveChannelDataDirectory().
       const scoped = typeof sub.isolate === 'function' ? sub.isolate('channels') : sub
       // ① ChannelService：数据目录同 Telegram / 旧 QQ（~/.dsh/dsh-channels），会话绑定与访问策略沿用。
-      scoped.plugin({ name: 'channel-core', apply: applyChannelCore })
+      mountPlugin(scoped, { name: 'channel-core', apply: applyChannelCore })
       // ② Harness 桥
-      scoped.plugin({ name: 'channel-harness', inject: harness.inject, apply: (c) => harness.apply(c, hConfig) })
+      mountPlugin(scoped, { name: 'channel-harness', inject: harness.inject, apply: (c) => harness.apply(c, hConfig) })
       // ③ QQ 适配器
-      scoped.plugin({
+      mountPlugin(scoped, {
         name: 'channel-qq',
         inject: ['channels', 'tools', ...HOST_SERVICES],
         apply(c) {

@@ -289,6 +289,7 @@ export const SettingsSchema = z.object({
   gmailEnabled: z.boolean().default(false).description('启动 Gmail（IMAP/SMTP）。需要填写地址和应用专用密码。申请应用专用密码：https://myaccount.google.com/apppasswords'),
   gmailAddress: z.string().default('').description('Gmail 地址（必填）。'),
   gmailAppPassword: z.string().role('secret').default('').description('应用专用密码（必填，16 位）。申请：https://myaccount.google.com/apppasswords'),
+  gmailProxy: z.string().role('secret').default('').description('Gmail 专用代理（可选）。支持带用户名密码的 HTTP(S) CONNECT 代理，如 http://用户名:密码@主机:端口；留空时沿用环境变量 GMAIL_PROXY / HTTPS_PROXY / HTTP_PROXY / ALL_PROXY，填 direct 强制直连。'),
   cloudflareEnabled: z.boolean().default(false).description('启动官方 Cloudflare API MCP（经 mcp-remote OAuth 桥；scope=offline_access）。'),
   cloudflareUrl: z.string().default('https://mcp.cloudflare.com/mcp').description('Cloudflare API MCP 远程地址。'),
   cloudflarePackage: z.string().default('mcp-remote').description('OAuth 桥接用的 npm 包（默认 mcp-remote），「下载安装」时安装到 tools/cloudflare。'),
@@ -1018,7 +1019,7 @@ export function apply(ctx, config) {
     const offExit = installGamebotExitHook()
     return async () => {
       offExit()
-      components.dispose()
+      await components.dispose()
       try { await telegram.dispose() } catch {}
       try { await qq.dispose() } catch {}
       try { await map.dispose() } catch {}

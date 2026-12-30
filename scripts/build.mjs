@@ -38,6 +38,7 @@ await build({
 for (const [entry, out] of [
   [join(root, 'src', 'components', 'local-loader-worker.mjs'), join(root, 'lib', 'local-loader-worker.mjs')],
   [join(root, 'src', 'component-sdk.mjs'), join(root, 'lib', 'component-sdk.mjs')],
+  [join(root, 'src', 'components', 'mcp-stdio-bridge.mjs'), join(root, 'lib', 'mcp-stdio-bridge.mjs')],
 ]) {
   await build({
     entryPoints: [entry],

@@ -1,3 +1,4 @@
+import { mountPlugin } from '../../cordis-compat.mjs'
 /**
  * Telegram 通道运行时（单独打包为 lib/channel-telegram.mjs，只在「通道 › Telegram」启用时才被动态 import）。
  *
@@ -9,7 +10,7 @@
  *     日历（kind calendar）另发一条 HTML 月历，天气用表情符号。
  *
  * 挂载方式与 dsh-telegram-temp 的 cordis.patch.yml 一致（channel-core → channel-harness → telegram 适配器），
- * 但全部挂在本插件 ctx.plugin() 的一个 fork 下：关闭「启用」或插件卸载时整棵 fork 一起 dispose
+ * 但全部挂在本插件的一个子插件下：关闭「启用」或插件卸载时整棵 fork 一起 dispose
  * （适配器 stop：停止长轮询；harness 的 ctx.effect 清理回复管线）。本模块从不直接写会话日志。
  */
 import { apply as applyChannelCore } from '@wsz987/channel-core/plugin'
@@ -486,17 +487,17 @@ export function startTelegram(ctx, options) {
     },
   })
 
-  const fork = ctx.plugin({
+  const fork = mountPlugin(ctx, {
     name: 'dsh-workbench-telegram',
     apply(sub) {
       // Isolate channels so Telegram+QQ each own a ChannelService (see qq/runtime.mjs).
       const scoped = typeof sub.isolate === 'function' ? sub.isolate('channels') : sub
       // ① ChannelService（ctx.channels）：数据目录同 dsh-telegram-temp（~/.dsh/dsh-channels），会话绑定与访问策略沿用。
-      scoped.plugin({ name: 'channel-core', apply: applyChannelCore })
+      mountPlugin(scoped, { name: 'channel-core', apply: applyChannelCore })
       // ② Harness 桥：入站 → agent.followup；session/event → 回复管线（含工具结果图片转发补丁）。
-      scoped.plugin({ name: 'channel-harness', inject: harness.inject, apply: (c) => harness.apply(c, hConfig) })
+      mountPlugin(scoped, { name: 'channel-harness', inject: harness.inject, apply: (c) => harness.apply(c, hConfig) })
       // ③ Telegram 适配器：等 channels 与宿主服务都就绪后再开始长轮询，避免 harness 未就绪时吞掉消息。
-      scoped.plugin({
+      mountPlugin(scoped, {
         name: 'channel-telegram',
         // 'tools'：授权用户闸门必须先于长轮询就位；宿主没有 tools 服务时不开始接收（失败即关闭）。
         inject: ['channels', 'tools', ...HOST_SERVICES],

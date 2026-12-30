@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../cordis-compat.mjs'
 /**
  * 笔记能力：默认关闭。启用时以子插件挂上 note_* 工具，关闭时卸下；已保存的笔记仍保留在数据目录。
  */
@@ -34,14 +35,14 @@ export function createNotesFeature(ctx, getConfig) {
       state.detail = '未启用'
       return
     }
-    if (typeof ctx.plugin !== 'function') {
+    if (!canMountPlugin(ctx)) {
       snapshot = ''
       state.status = 'error'
       state.detail = '宿主不支持挂载子插件（ctx.plugin）'
       return
     }
     try {
-      state.fork = ctx.plugin({
+      state.fork = mountPlugin(ctx, {
         name: 'dsh-workbench-notes',
         apply(sub) {
           sub.inject(['tools'], (toolCtx) => {

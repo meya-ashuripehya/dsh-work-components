@@ -6,7 +6,7 @@
 
 ## 已对照的门控
 
-规则来自官方 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility`，已对照 0.2.2-rc.5、0.3.0-rc.1、0.3.0-rc.2、0.3.0-rc.3、0.3.0-rc.4 和 0.3.0-rc.5，移植在 `src/plugin-compatibility.mjs`。单测在 `src/plugin-compatibility.test.mjs`。这六个版本的门控规则一致：有 `engines.dsh` 时只看它。
+规则来自官方 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility`，已对照 0.2.2-rc.5、0.3.0-rc.1、0.3.0-rc.2、0.3.0-rc.3、0.3.0-rc.4、0.3.0-rc.5 和 0.4.0-rc.1，移植在 `src/plugin-compatibility.mjs`。单测在 `src/plugin-compatibility.test.mjs`。这七个版本的门控规则一致：有 `engines.dsh` 时只看它。
 
 - 自身有 `engines.dsh` 时只看这一条，忽略 peer。
 - 否则只检查名为 `@deepseek-ai/dsh` 或以 `@deepseek-ai/dsh-` 开头的 peer。
@@ -20,6 +20,8 @@
 
 | 运行时 | 门控 | 实机 |
 | --- | --- | --- |
+| `0.4.0-rc.1` | 0.5.10声明匹配 | 官方门控、50 轮 JSONL 撤回后续写、预设上下文过滤、工具限制及通道回复恢复通过；完整检查、冒烟、生产安装与实际安装包 Web 接口验证通过，见下方记录 |
+| `0.4.1-alpha.1` | 0.5.10现有范围已覆盖 | 已适配 `ctx.use()`；官方门控、50 轮撤回后续写、预设上下文过滤、工具限制、MCP 生命周期及模拟通道回复恢复通过；10 个本机自定义预设在隔离 profile 中均正常加载 |
 | `0.3.0-rc.5` | 0.5.9声明匹配 | 官方门控、50 轮 JSONL 撤回后续写、预设上下文、工具发现及会话限制、Telegram/QQ 回复恢复通过；完整检查、冒烟、生产安装和实际安装包的隔离 Web API 验证通过，详见下方记录 |
 | `0.3.0-rc.4` | 0.5.6 的声明匹配 | 官方门控、隔离 Web 启动、设置/组件 API 200、50 轮 JSONL 撤回后续写、预设上下文、工具发现与会话限制及 Telegram/QQ 回复恢复通过 |
 | `0.3.0-rc.3` | 0.5.6 的声明匹配 | 官方门控、隔离 Web 启动、设置/组件 API 200、50 轮 JSONL 撤回后续写、预设上下文、工具发现与会话限制及 Telegram/QQ 回复恢复通过 |
@@ -30,10 +32,20 @@
 | `0.2.0-rc.2` | 不匹配，未验证 | 未运行 |
 | `0.2.0` | 不匹配，不宣称兼容 | 未运行 |
 | 后续 0.3.x（如 `0.3.0-rc.6`、`0.3.0`、`0.3.1`） | 0.5.9 策略允许加载，以保持自动更新可用 | 未运行，不记为实测通过 |
-| `0.3.0-alpha.1`、0.4.x（含 alpha / RC）及其他未覆盖版本 | 不匹配 | 未运行 |
+| `0.3.0-alpha.1`、`0.4.0-alpha.1`、0.5.x（含 alpha / RC）及其他未覆盖版本 | 不匹配 | 未运行 |
 | 2026-11-25 本机 Desktop | 当时 `%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app.asar` 是 `@deepseek-ai/dsh-desktop` `0.2.2-rc.5` | 历史验证记录，不代表当前安装版本 |
 
 捆绑进 `devDependencies` 的宿主包没有抄进 `peerDependencies`。
+
+## 0.4.1-alpha.1 验证
+
+0.4.1-alpha.1 的增量验证见 [compatibility-0.5.10-041alpha1.json](./release/compatibility-0.5.10-041alpha1.json)。同一版本保留原有加载范围，新增对 Cordis `ctx.use()` 的兼容调用；旧宿主读取未知 `use` 属性可能抛错，已通过受保护的能力探测回退到 `ctx.plugin()`。新版本官方预设注册表验证了 10 个本机自定义声明，均无加载失败；没有修改用户 profile，也没有自动启用电脑操作。新版本将电脑操作改为预设级 `tool-cua` 插件，未声明它的自定义预设不会自动获得 `cua_run_code`。Desktop 交互、真实模型回合与外部通道收发不在本次验证范围内。上游变更见 [官方发布说明](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.4.1-alpha.1)。
+
+## 0.4.0-rc.1 验证
+
+0.5.10新增 `>=0.4.0-rc.1 <0.5.0-0`，保持已覆盖的 0.2/0.3 范围。后续 0.4.x 获准加载不代表逐个实测，0.5 的预发布与正式版仍被拒绝。官方隔离宿主使用 Node 24.22.3，验证数据均为新建测试会话，不读取或修改用户会话。记录见 [compatibility-0.5.10-04rc1.json](./release/compatibility-0.5.10-04rc1.json)。Desktop UI、更新重启、真实模型对话、外部通道收发和 SQLite 物理撤回未实测。
+
+MCP 连接另用官方 0.4.0-rc.1 和 0.3.0-rc.5 客户端验证了旧式 stdio 握手、工具列举与调用、清理及同名重挂（`scripts/verify-dsh-mcp.mjs --host-dir <隔离宿主>`）。新版托管接口使用独立服务作用域，避免与内置 MCP 管理器冲突；stdio 兼容网关明确拒绝 `server/discover`，让客户端采用 `initialize`，解决旧 FastMCP 静默忽略新探测的问题。HTTP 连接保持宿主原有协商。隔离宿主对本机 OfficeMCP、Chrome 安装进行了额外连接测试：两者完成 MCP 工具注册，Office 工具能返回结果；Office COM 应用识别及 Chrome 浏览器调试连接仍有独立限制，不据此宣称所有工作软件均已连通。
 
 ## rc.5 验证
 

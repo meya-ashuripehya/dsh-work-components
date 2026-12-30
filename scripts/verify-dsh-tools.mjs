@@ -8,6 +8,7 @@ import { trackPluginTools } from '../src/google-tool-cap/ownership.mjs'
 import { createSessionFindTools } from '../src/google-tool-cap/find-tools.mjs'
 import { createPinStore } from '../src/google-tool-cap/pins.mjs'
 import { listCatalog } from '../src/chatroom/tool-selector.mjs'
+import { mountPlugin, pluginReady } from '../src/cordis-compat.mjs'
 const arg = (name) => {
   const i = process.argv.indexOf(name)
   if (i < 0 || !process.argv[i + 1]) throw Error('Required: ' + name)
@@ -30,11 +31,11 @@ new ToolsService(ctx)
 const offRoot = ctx.tools.setRoot(new NativeToolRegistry())
 let feature, tracker
 const config = { cardsEnabled: false }
-const plugin = ctx.plugin({ name: 'tool-catalog-verification', apply(sub) {
+const plugin = mountPlugin(ctx, { name: 'tool-catalog-verification', apply(sub) {
   tracker = trackPluginTools(sub)
   feature = createCardsFeature(sub, () => config)
 } })
-await plugin.await()
+await pluginReady(plugin)
 const agent = { id: 'card-discovery-test' }
 const scope = createScope(ctx, agent)
 const finder = createSessionFindTools({ getTools: () => ctx.tools, pins: createPinStore(),

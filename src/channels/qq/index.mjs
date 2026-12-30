@@ -1,3 +1,4 @@
+import { canMountPlugin } from '../../cordis-compat.mjs'
 /**
  * 「通道」分组 › QQ（仓库自带，默认关闭；v1 = 官方 QQ 机器人 OpenAPI + @wsz987/channel-qq）。
  *
@@ -189,7 +190,7 @@ export function createQQChannel(ctx, getConfig, options = {}) {
   async function start(cfg, gen) {
     const conflict = detectConflict(ctx)
     if (conflict) { s.status = 'disconnected'; s.detail = conflict; return }
-    if (typeof ctx.plugin !== 'function') { s.status = 'error'; s.detail = '宿主不支持挂载子插件（ctx.plugin），无法启动通道'; return }
+    if (!canMountPlugin(ctx)) { s.status = 'error'; s.detail = '宿主不支持挂载子插件（ctx.plugin），无法启动通道'; return }
     const cred = credentials()
     if (!cred) { s.status = 'disconnected'; s.detail = '宿主未提供凭据服务（credentials），无法读取 AppSecret'; return }
     const appId = String(cfg.qqAppId || '').trim()

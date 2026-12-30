@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../cordis-compat.mjs'
 /**
  * Cross-session memory feature: mount list/search tools when enabled (default off).
  * Wires person-memory provider, preset JSONL write runtime, and inbound inject.
@@ -78,14 +79,14 @@ export function createCrossSessionFeature(ctx, getConfig, options = {}) {
       state.detail = '未启用'
       return
     }
-    if (typeof ctx.plugin !== 'function') {
+    if (!canMountPlugin(ctx)) {
       snapshot = ''
       state.status = 'error'
       state.detail = '宿主不支持挂载子插件（ctx.plugin）'
       return
     }
     try {
-      state.fork = ctx.plugin({
+      state.fork = mountPlugin(ctx, {
         name: 'dsh-workbench-cross-session-memory',
         apply(sub) {
           sub.inject(['tools'], (toolCtx) => {

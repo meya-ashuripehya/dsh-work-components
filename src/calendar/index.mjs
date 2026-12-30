@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../cordis-compat.mjs'
 /**
  * 日历能力：默认开启。关闭时卸掉工具。天气城市在每次调用时读取，不写进日志。
  * 挂载时注入 attachments，供 QQ 月历 PNG 走 harness image 出站。
@@ -35,14 +36,14 @@ export function createCalendarFeature(ctx, getConfig) {
       state.detail = '未启用'
       return
     }
-    if (typeof ctx.plugin !== 'function') {
+    if (!canMountPlugin(ctx)) {
       snapshot = ''
       state.status = 'error'
       state.detail = '宿主不支持挂载子插件（ctx.plugin）'
       return
     }
     try {
-      state.fork = ctx.plugin({
+      state.fork = mountPlugin(ctx, {
         name: 'dsh-workbench-calendar',
         apply(sub) {
           sub.inject(['tools', 'attachments'], (toolCtx) => {

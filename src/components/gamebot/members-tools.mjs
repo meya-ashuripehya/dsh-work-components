@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../../cordis-compat.mjs'
 /**
  * 聊天室里的 Minecraft 成员工具。调用者只来自 exec.game.caller，不来自参数。
  */
@@ -254,14 +255,14 @@ export function createGamebotMembersFeature(ctx, getConfig) {
       state.detail = '未启用'
       return
     }
-    if (typeof ctx.plugin !== 'function') {
+    if (!canMountPlugin(ctx)) {
       snapshot = ''
       state.status = 'error'
       state.detail = '宿主不支持挂载子插件（ctx.plugin）'
       return
     }
     try {
-      state.fork = ctx.plugin({
+      state.fork = mountPlugin(ctx, {
         name: 'dsh-workbench-minecraft-members',
         apply(sub) {
           sub.inject(['tools'], (toolCtx) => {

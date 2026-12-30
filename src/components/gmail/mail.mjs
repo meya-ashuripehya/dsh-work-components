@@ -1,4 +1,5 @@
 import http from 'node:http'
+import https from 'node:https'
 import net from 'node:net'
 import tls from 'node:tls'
 import { decodeHeaderWords, messageText, parseHeaders } from './mime.mjs'
@@ -28,17 +29,52 @@ function netError(error, host) {
 }
 
 /**
- * 读取 HTTP 代理：GMAIL_PROXY 优先，其次 HTTPS_PROXY / HTTP_PROXY / ALL_PROXY。
- * 只认 http://host:port（CONNECT 隧道），socks5 之类的协议这里不处理。
+ * 读取 HTTP(S) 代理：GMAIL_PROXY 优先，其次 HTTPS_PROXY / HTTP_PROXY / ALL_PROXY。
+ * 支持带用户名密码的 URL（Decodo 等静态住宅/ISP 代理），CONNECT 时带 Proxy-Authorization。
+ * 不带协议时补 http://；socks5:// 等暂不支持，显式配置了会报错，避免悄悄退回直连。
  * GMAIL_PROXY 设成 direct / off / none 可以强制直连。
- * 返回 { host, port } 或 null（直连）。
  */
 export function readProxy(env = process.env) {
   const raw = String(env.GMAIL_PROXY || '').trim()
   if (DIRECT.test(raw)) return null
-  const value = raw || String(env.HTTPS_PROXY || env.HTTP_PROXY || env.ALL_PROXY || '').trim()
-  const m = /^(?:https?:\/\/)?([^:/\s]+):(\d+)\/?$/i.exec(value)
-  return m ? { host: m[1], port: Number(m[2]) } : null
+  const candidates = raw
+    ? [raw]
+    : [env.HTTPS_PROXY, env.HTTP_PROXY, env.ALL_PROXY].map((value) => String(value || '').trim()).filter((value) => value && !DIRECT.test(value))
+  for (const value of candidates) {
+    let url
+    try {
+      url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `http://${value}`)
+    } catch {
+      if (raw) throw new Error('Gmail 代理地址格式不对。需要 http://用户名:密码@主机:端口')
+      continue
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      if (raw) throw new Error(`Gmail 代理目前只支持 HTTP/HTTPS CONNECT，不支持 ${url.protocol.replace(':', '')}`)
+      continue
+    }
+    if (!url.hostname) {
+      if (raw) throw new Error('Gmail 代理地址缺少主机名。需要 http://用户名:密码@主机:端口')
+      continue
+    }
+    let username = ''
+    let password = ''
+    try {
+      username = decodeURIComponent(url.username)
+      password = decodeURIComponent(url.password)
+    } catch {
+      if (raw) throw new Error('Gmail 代理的用户名或密码含有无法解析的转义字符')
+      continue
+    }
+    const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80))
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      if (raw) throw new Error('Gmail 代理端口无效')
+      continue
+    }
+    const headers = {}
+    if (username || password) headers['Proxy-Authorization'] = `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`
+    return { host: url.hostname.replace(/^\[|\]$/g, ''), port, secure: url.protocol === 'https:', headers }
+  }
+  return null
 }
 
 /**
@@ -50,18 +86,19 @@ export function openTunnel(target, port, env = process.env) {
   const proxy = readProxy(env)
   if (!proxy) return Promise.resolve(null)
   return new Promise((resolve, reject) => {
-    const req = http.request({
+    const req = (proxy.secure ? https : http).request({
       host: proxy.host,
       port: proxy.port,
       method: 'CONNECT',
       path: `${target}:${port}`,
-      headers: { Host: `${target}:${port}` },
+      headers: { Host: `${target}:${port}`, 'Proxy-Connection': 'Keep-Alive', ...proxy.headers },
+      agent: false,
       timeout: 20000,
     })
     req.once('connect', (res, socket) => {
       if (res.statusCode !== 200) {
         socket.destroy()
-        reject(new Error(`代理 ${proxy.host}:${proxy.port} 拒绝连接 ${target}:${port}（HTTP ${res.statusCode}）`))
+        reject(new Error(`代理 ${proxy.host}:${proxy.port} 拒绝连接 ${target}:${port}（HTTP ${res.statusCode}${res.statusCode === 407 ? '，需要代理用户名和密码' : ''}）`))
         return
       }
       socket.setNoDelay(true)

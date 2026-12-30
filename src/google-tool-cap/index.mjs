@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../cordis-compat.mjs'
 /** 工具查找：默认对所有模型启用，仅收敛本插件及子组件注册的工具。 */
 import { createPinStore } from './pins.mjs'
 import { createSessionFindTools, SESSION_FIND_TOOLS_NAME } from './find-tools.mjs'
@@ -167,7 +168,7 @@ export function createGoogleToolCapFeature(ctx, getConfig, extras = {}) {
     wrapLlm(llm)
     ensureLlmInject()
 
-    if (typeof ctx.plugin !== 'function') {
+    if (!canMountPlugin(ctx)) {
       snapshot = snap
       state.status = wrappedLlms.size ? 'on' : 'pending'
       state.detail = wrappedLlms.size
@@ -177,7 +178,7 @@ export function createGoogleToolCapFeature(ctx, getConfig, extras = {}) {
     }
 
     try {
-      state.fork = ctx.plugin({
+      state.fork = mountPlugin(ctx, {
         name: 'dsh-workbench-google-tool-cap',
         apply(sub) {
           sub.inject(['tools'], (toolCtx) => {

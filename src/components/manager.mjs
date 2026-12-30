@@ -10,6 +10,7 @@ import {
 import { PROBE_TTL_MS, defaultEnv, probeComponent } from '../connect.mjs'
 import { SOURCE_TEXT, resolveNode, resolveNpm, resolveUv } from './shared.mjs'
 import { COMPONENTS, componentById, contributeInfo, localComponentsDir, CONTRIBUTE_COMPARE_URL, disposeLocalComponents } from './registry.mjs'
+import { createMcpRuntime, mcpConnectionIssue } from './mcp-runtime.mjs'
 
 function httpError(status, message) {
   return Object.assign(new Error(message), { status })
@@ -93,7 +94,8 @@ export function createComponentManager(ctx, getConfig, options = {}) {
       for (let attempt = 1; attempt <= 6; attempt++) {
         try {
           const mod = await loader.import('@deepseek-ai/dsh-mcp-client')
-          mcpClient = typeof loader.unwrapExports === 'function' ? loader.unwrapExports(mod) : (mod.default ?? mod)
+          const plugin = typeof loader.unwrapExports === 'function' ? loader.unwrapExports(mod) : (mod.default ?? mod)
+          mcpClient = createMcpRuntime(ctx, plugin)
           return mcpClient
         } catch (error) {
           lastError = error
@@ -111,11 +113,17 @@ export function createComponentManager(ctx, getConfig, options = {}) {
     }
   }
 
-  function stop(s) {
+  async function stop(s) {
+    if (s.cleanupError) throw new Error(s.cleanupError)
     s.generation++
-    try { s.fork?.dispose?.() } catch {}
+    const fork = s.fork
     s.fork = null
+    s.mcpStatus = null
     s.command = null
+    if (fork) {
+      try { await fork.dispose?.() }
+      catch (error) { s.cleanupError = String(error?.message ?? error); throw error }
+    }
   }
 
   /**
@@ -144,8 +152,15 @@ export function createComponentManager(ctx, getConfig, options = {}) {
     const key = JSON.stringify([s.rev, ...component.keys.map((k) => cfg[k])])
     if (key === s.key) return
     s.key = key
-    stop(s)
+    const stopping = stop(s)
     const generation = s.generation
+    try { await stopping }
+    catch (error) {
+      s.status = 'error'
+      s.detail = String(error?.message ?? error)
+      return
+    }
+    if (generation !== s.generation || disposed) return
     // 已启用但未安装 / 正在安装：不启动（status 记为 missing / off，安装完成后 resume 会重新同步）。
     if (cfg[`${component.id}Enabled`] === true) {
       const block = await launchBlock(component, cfg)
@@ -171,7 +186,17 @@ export function createComponentManager(ctx, getConfig, options = {}) {
     try {
       const plugin = await loadMcpClient()
       if (generation !== s.generation) return
-      s.fork = ctx.plugin(plugin, plan.config)
+      s.fork = plugin.mount(plan.config)
+      s.mcpStatus = { state: 'connecting' }
+      s.fork.ready.then(handle => {
+        if (generation !== s.generation || disposed) return
+        if (!handle) { s.mcpStatus = null; return }
+        s.mcpStatus = handle.current()
+        handle.onChange(status => { if (generation === s.generation && !disposed) s.mcpStatus = status })
+      }).catch(error => {
+        if (generation !== s.generation || disposed) return
+        s.mcpStatus = { state: 'failed', lastError: String(error?.message ?? error) }
+      })
       s.status = 'on'
       s.source = plan.source
       s.command = plan.config.transport === 'streamable-http' ? plan.config.url : [plan.config.command, ...plan.config.args].join(' ')
@@ -197,7 +222,7 @@ export function createComponentManager(ctx, getConfig, options = {}) {
     if (!s) return
     const wasRunning = !!s.fork
     s.suspended = true
-    stop(s)
+    await stop(s)
     s.key = null
     s.status = 'off'
     s.detail = detail
@@ -546,6 +571,12 @@ export function createComponentManager(ctx, getConfig, options = {}) {
       for (const c of COMPONENTS) {
         const s = state.get(c.id)
         if (s.status !== 'on' || !s.fork) continue
+        const issue = mcpConnectionIssue(s.mcpStatus)
+        if (issue) {
+          const conn = connOf(c.id)
+          Object.assign(conn, issue, { checkedAt: now })
+          continue
+        }
         const conn = connOf(c.id)
         if (conn.inflight) pending.push(conn.inflight)
         else if (force || now - conn.checkedAt >= PROBE_TTL_MS) pending.push(startProbe(c, conn, round))
@@ -555,10 +586,11 @@ export function createComponentManager(ctx, getConfig, options = {}) {
       return Promise.race([all, new Promise((r) => { const t = setTimeout(r, waitMs); t.unref?.() })])
     },
 
-    dispose() {
+    async dispose() {
       disposed = true
       killInstallProcesses()
-      for (const s of state.values()) stop(s)
+      const results = await Promise.allSettled([...state.values()].map(stop))
+      for (const result of results) if (result.status === 'rejected') ctx.logger?.warn?.('dsh-workbench: MCP cleanup failed', result.reason)
       try { disposeLocalComponents() } catch {}
     },
 

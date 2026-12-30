@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../cordis-compat.mjs'
 /**
  * 「多模态」› 视频理解：默认开启。经 Google Gemini 观看视频。密钥只用本组件单独配置的 videoGeminiKey（见 ./key.mjs；
  * 只放在请求头，不进日志与返回值，状态里只给来源与末四位掩码）。哔哩哔哩所需的 yt-dlp 可在设置页按需下载（./ytdlp-install.mjs）。
@@ -153,7 +154,7 @@ export function createVideoFeature(ctx, getConfig, { getGemini, browserVideo, do
     await stop()
     if (gen !== state.gen) return
     if (!s.enabled) { snapshot = snap; state.status = 'off'; state.detail = '未启用'; return }
-    if (typeof ctx?.plugin !== 'function') {
+    if (!canMountPlugin(ctx)) {
       // 宿主不能挂子插件时，聊天室里的视频理解仍可用，只是会话工具不可用
       snapshot = ''
       state.status = 'on'
@@ -161,7 +162,7 @@ export function createVideoFeature(ctx, getConfig, { getGemini, browserVideo, do
       return
     }
     try {
-      state.fork = ctx.plugin({
+      state.fork = mountPlugin(ctx, {
         name: 'dsh-workbench-video',
         apply(sub) {
           sub.inject(['tools'], (toolCtx) => {

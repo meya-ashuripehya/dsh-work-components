@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../cordis-compat.mjs'
 /**
  * 牌类：默认关闭。启用时挂上 card_* 工具，关闭时卸下并收起当前牌桌；已下载的规则源和各会话存档仍留在数据目录。
  */
@@ -39,14 +40,14 @@ export function createCardsFeature(ctx, getConfig) {
       state.detail = '未启用'
       return
     }
-    if (typeof ctx.plugin !== 'function') {
+    if (!canMountPlugin(ctx)) {
       snapshot = ''
       state.status = 'error'
       state.detail = '宿主不支持挂载子插件（ctx.plugin）'
       return
     }
     try {
-      state.fork = ctx.plugin({
+      state.fork = mountPlugin(ctx, {
         name: 'dsh-workbench-cards',
         apply(sub) {
           sub.inject(['tools'], (toolCtx) => {

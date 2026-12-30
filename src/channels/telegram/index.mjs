@@ -1,3 +1,4 @@
+import { canMountPlugin } from '../../cordis-compat.mjs'
 /**
  * 「通道」分组 › Telegram（仓库自带、已验证，默认关闭）。
  *
@@ -216,7 +217,7 @@ export function createTelegramChannel(ctx, getConfig, options = {}) {
   async function start(cfg, gen, boundChats = []) {
     const conflict = detectConflict(ctx)
     if (conflict) { s.status = 'disconnected'; s.detail = conflict; return }
-    if (typeof ctx.plugin !== 'function') { s.status = 'error'; s.detail = '宿主不支持挂载子插件（ctx.plugin），无法启动通道'; return }
+    if (!canMountPlugin(ctx)) { s.status = 'error'; s.detail = '宿主不支持挂载子插件（ctx.plugin），无法启动通道'; return }
     const cred = credentials()
     if (!cred) { s.status = 'disconnected'; s.detail = '宿主未提供凭据服务（credentials），无法读取机器人令牌'; return }
     const prepared = prepareStartedAccounts(resolveChannelAccounts(cfg), await tokensByRef(cfg), [])
