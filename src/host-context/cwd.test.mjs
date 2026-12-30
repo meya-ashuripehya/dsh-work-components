@@ -24,6 +24,31 @@ const cleared = {
   source: { kind: 'runtime-context', form: 'snapshot', sections: [] },
 }
 
+test('tool-free presets suppress PTC reminders before admission and in historical requests', async () => {
+  configureCwdPolicy({ toolFreePresets: 'no-tools' })
+  const session = { id: 'ptc-test', header: { agentPreset: 'no-tools' } }
+  const text = '<system-reminder>\nThis session has a fresh persistent PTC environment for `cua_run_code`. Recreate variables and object handles before using them. Check files and completed external actions before repeating work.\n</system-reminder>'
+  const notice = { role: 'user', source: { kind: 'ptc-mode' }, content: [{ type: 'text', text }] }
+  const literal = { ...notice, source: { kind: 'user' } }
+  const original = { kind: 'enter', messages: [notice, literal] }
+  for (let i = 0; i < 50; i++) {
+    const decision = await onPresetPreStep({ session }, async () => original)
+    assert.deepEqual(decision.messages, [literal])
+    assert.deepEqual(stripCwdMessages({ sessionId: session.id, messages: original.messages }), [literal])
+  }
+  assert.equal(original.messages.length, 2)
+  session.header.agentPreset = 'normal'
+  assert.equal(await onPresetPreStep({ session }, async () => original), original)
+  assert.equal(stripCwdMessages({ sessionId: session.id, messages: original.messages }), null)
+})
+
+test('cwd/model-only opt-outs retain PTC recovery instructions when tools remain allowed', async () => {
+  configureCwdPolicy({ cwdOptOutPresets: 'context-only', modelNoticeOptOutPresets: 'context-only' })
+  const notice = { role: 'user', source: { kind: 'ptc-mode' }, content: [] }
+  const decision = { kind: 'enter', messages: [notice] }
+  assert.equal(await onPresetPreStep({ session: { id: 'ptc-allowed', header: { agentPreset: 'context-only' } } }, async () => decision), decision)
+})
+
 test('DSH session-only assembly filters cwd and tools and remembers model notice policy', async () => {
   configureCwdPolicy({ toolFreePresets: 'compatibility-test' })
   const live = { ...session('direct-session'), header: { agentPreset: 'compatibility-test' } }

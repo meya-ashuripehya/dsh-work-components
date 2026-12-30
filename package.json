@@ -1,6 +1,6 @@
 {
   "name": "dsh-work-components",
-  "version": "0.5.9",
+  "version": "0.5.10",
   "description": "DSH 工作组件插件：在「工作组件」设置页统一挂载并管理控制其他工作软件的 MCP 服务器（Office / Blender / Unity / Figma / Photoshop / Chrome / Godot / Windows / 桌面控制 / Notion / Gmail / Cloudflare / GitHub / ComfyUI / FFmpeg / Obsidian / REA 逆向分析 / Cursor / Ghidra / ILSpy），另含游戏分组的棋类与牌类、会话控制、「通道」分组的 Telegram 和多模态工具 mm_send_image。",
   "keywords": [
     "dsh",
@@ -35,6 +35,7 @@
   "files": [
     "lib/index.mjs",
     "lib/local-loader-worker.mjs",
+    "lib/mcp-stdio-bridge.mjs",
     "lib/component-sdk.mjs",
     "lib/channel-telegram.mjs",
     "lib/channel-qq.mjs",
@@ -90,7 +91,9 @@
     "vendor/wsz987/*/LICENSE",
     "docs/release/verification.json",
     "docs/release/compatibility-0.5.5.json",
-    "docs/release/compatibility-0.5.9-rc5.json"
+    "docs/release/compatibility-0.5.9-rc5.json",
+    "docs/release/compatibility-0.5.10-04rc1.json",
+    "docs/release/compatibility-0.5.10-041alpha1.json"
   ],
   "dsh": {
     "bundle": {
@@ -129,7 +132,7 @@
   },
   "engines": {
     "node": "^22.19 || >=24",
-    "dsh": "0.2.2-rc.5 || >=0.3.0-rc.1 <0.4.0-0"
+    "dsh": "0.2.2-rc.5 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"
   },
   "publishConfig": {
     "access": "public",
@@ -168,7 +171,7 @@
     "lunar-javascript": "^1.7.7"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh": "0.2.2-rc.5 || >=0.3.0-rc.1 <0.4.0-0"
+    "@deepseek-ai/dsh": "0.2.2-rc.5 || >=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh": {

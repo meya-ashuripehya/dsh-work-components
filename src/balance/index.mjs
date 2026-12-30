@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../cordis-compat.mjs'
 /**
  * 「通用」›「余额查询」：默认关闭。各服务商使用本卡片中单独保存的密钥（不复用 DSH 聊天服务商的密钥），
  * 只请求官方查询接口（见 ./providers.mjs）。结果在内存中缓存约 60 秒；可按设置定时自动刷新。
@@ -271,9 +272,9 @@ export function createBalanceFeature(ctx, getConfig, o = {}) {
     state.status = 'on'
     state.detail = '已启用'
     if (!s.toolEnabled) return
-    if (typeof ctx?.plugin !== 'function') { state.detail = '已启用（宿主不支持挂载工具）'; return }
+    if (!canMountPlugin(ctx)) { state.detail = '已启用（宿主不支持挂载工具）'; return }
     try {
-      state.fork = ctx.plugin({
+      state.fork = mountPlugin(ctx, {
         name: 'dsh-workbench-balance',
         apply(sub) {
           sub.inject(['tools'], (toolCtx) => {

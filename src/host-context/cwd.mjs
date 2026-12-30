@@ -150,11 +150,18 @@ export function stripCwdMessages(options) {
   if (!options) return null
   const stripCwd = sessionOptsOutOfCwd(options.sessionId)
   const stripModels = modelNoticeOptOutSessions.has(String(options.sessionId ?? ''))
-  if (!stripCwd && !stripModels) return null
+  const stripPtc = sessionUsesNoTools(options.sessionId)
+  if (!stripCwd && !stripModels && !stripPtc) return null
   if (!Array.isArray(options.messages) || options.messages.length === 0) return null
   let changed = false
   const next = []
   for (const message of options.messages) {
+    // PTC startup/reset guidance has no applicable tool in a tool-free preset.
+    // Trust the host source marker, never matching user-supplied reminder text.
+    if (stripPtc && message?.role === 'user' && message?.source?.kind === 'ptc-mode') {
+      changed = true
+      continue
+    }
     if (stripModels && message?.role === 'user' && message?.source?.kind === 'model-selection') {
       changed = true
       continue

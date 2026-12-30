@@ -13,6 +13,18 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))
 const problems = []
 
 try {
+  execFileSync(process.execPath, ['--test', join(root, 'src/components/gmail/gmail.test.mjs')], { stdio: 'pipe' })
+} catch (error) {
+  problems.push('Gmail proxy tests failed:\n' + String(error.stdout || error.stderr || error.message))
+}
+
+try {
+  execFileSync(process.execPath, ['--test', join(root, 'src/components/mcp-runtime.test.mjs'), join(root, 'src/components/mcp-stdio-bridge.test.mjs'), join(root, 'src/cordis-compat.test.mjs')], { stdio: 'pipe' })
+} catch (error) {
+  problems.push('MCP runtime lifecycle tests failed:\n' + String(error.stdout || error.stderr || error.message))
+}
+
+try {
   execFileSync(process.execPath, ['--test', join(root, 'src/components/aftereffects/index.test.mjs')], { stdio: 'pipe' })
 } catch (error) {
   problems.push('After Effects component tests failed:\n' + String(error.stdout || error.stderr || error.message))
@@ -52,6 +64,7 @@ try {
 const entries = [
   'lib/index.mjs',
   'lib/local-loader-worker.mjs',
+  'lib/mcp-stdio-bridge.mjs',
   'lib/component-sdk.mjs',
   'lib/channel-telegram.mjs',
   'lib/gmail-server.mjs',

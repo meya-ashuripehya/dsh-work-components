@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../cordis-compat.mjs'
 /**
  * 地图能力：默认关闭。打开「启用」且设置页已保存高德 Key 之后，
  * 在子插件里注册七个工具；关闭或清掉 Key 时卸掉。不读环境变量。
@@ -44,14 +45,14 @@ export function createMapFeature(ctx, getConfig) {
       state.detail = '未配置高德 Key'
       return
     }
-    if (typeof ctx.plugin !== 'function') {
+    if (!canMountPlugin(ctx)) {
       snapshot = ''
       state.status = 'error'
       state.detail = '宿主不支持挂载子插件（ctx.plugin）'
       return
     }
     try {
-      state.fork = ctx.plugin({
+      state.fork = mountPlugin(ctx, {
         name: 'dsh-workbench-map',
         apply(sub) {
           sub.inject(['tools', 'attachments'], (toolCtx) => {

@@ -1,15 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import http from 'node:http'
 import { messageText } from './mime.mjs'
-import { listMessages, readMessage, sendMessage } from './mail.mjs'
+import { listMessages, openTunnel, readMessage, readProxy, sendMessage } from './mail.mjs'
 import { encodeSubject, normalizeAppPassword, parseAddressList } from './password.mjs'
 import { bufferIo, explainImap } from './protocol.mjs'
 import { createDispatch, handleMessage } from './rpc.mjs'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { component } from './index.mjs'
+import { maskSecrets, SECRET_KEYS } from '../../../lib/index.mjs'
 
 const PASSWORD = 'abcd efgh ijkl mnop'
 
@@ -167,4 +169,79 @@ test('send rejects an empty body before opening a connection', async () => {
     connectSmtp: async () => { opened = true },
   }, { to: 'a@b.com', subject: 's', text: '  ' }), /正文/)
   assert.equal(opened, false)
+})
+
+test('proxy URL accepts authenticated Decodo-style endpoints and keeps direct override', () => {
+  const proxy = readProxy({ GMAIL_PROXY: 'http://sp10abcd:p%40ss%3Aword@isp.decodo.com:10001' })
+  assert.equal(proxy.host, 'isp.decodo.com')
+  assert.equal(proxy.port, 10001)
+  assert.equal(proxy.secure, false)
+  assert.equal(proxy.headers['Proxy-Authorization'], `Basic ${Buffer.from('sp10abcd:p@ss:word').toString('base64')}`)
+  assert.deepEqual(readProxy({ GMAIL_PROXY: 'user:secret@proxy.example:3128' }), {
+    host: 'proxy.example',
+    port: 3128,
+    secure: false,
+    headers: { 'Proxy-Authorization': `Basic ${Buffer.from('user:secret').toString('base64')}` },
+  })
+  assert.equal(readProxy({ GMAIL_PROXY: 'direct', HTTPS_PROXY: 'http://127.0.0.1:7890' }), null)
+  assert.throws(() => readProxy({ GMAIL_PROXY: 'socks5://user:pass@proxy.example:1080' }), /只支持 HTTP\/HTTPS/)
+  assert.throws(() => readProxy({ GMAIL_PROXY: 'http://user:pass@proxy.example:notaport' }), /格式不对/)
+})
+
+test('Gmail 专用代理设置优先传给子进程，且该字段按 secret 掩码', () => {
+  const proxy = 'http://sp10abcd:p%40ss@isp.decodo.com:10001'
+  const plan = component.launch({ gmailEnabled: true, gmailAddress: 'a@gmail.com', gmailAppPassword: PASSWORD, gmailProxy: proxy })
+  if (plan.ok) assert.equal(plan.config.env.GMAIL_PROXY, proxy)
+  assert.equal(JSON.stringify(component.launch({ gmailEnabled: true, gmailAddress: '', gmailAppPassword: '' })).includes(proxy), false)
+  const client = readFileSync(new URL('../../../lib/client.js', import.meta.url), 'utf8')
+  assert.match(client, /key: "gmailProxy", label: "Gmail 专用代理（可选）", type: "password"/)
+  assert.equal(SECRET_KEYS.includes('gmailProxy'), true)
+  const masked = maskSecrets({ gmailProxy: proxy })
+  assert.notEqual(masked.gmailProxy, proxy)
+  assert.equal(JSON.stringify(masked).includes('sp10abcd'), false)
+})
+
+test('openTunnel sends Proxy-Authorization on CONNECT and never echoes the password', async () => {
+  let seen = null
+  let tunneled = null
+  const server = http.createServer()
+  server.on('connect', (req, client) => {
+    seen = { url: req.url, auth: req.headers['proxy-authorization'] }
+    tunneled = client
+    client.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+    client.on('data', (chunk) => client.write(chunk))
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const port = server.address().port
+    const socket = await openTunnel('imap.gmail.com', 993, { GMAIL_PROXY: `http://user%40x:p%40ss@127.0.0.1:${port}` })
+    assert.equal(seen.url, 'imap.gmail.com:993')
+    assert.equal(seen.auth, `Basic ${Buffer.from('user@x:p@ss').toString('base64')}`)
+    const echo = await new Promise((resolve, reject) => {
+      socket.once('data', (chunk) => resolve(chunk.toString()))
+      socket.once('error', reject)
+      socket.write('ping')
+    })
+    assert.equal(echo, 'ping')
+    socket.destroy()
+    tunneled.destroy()
+
+    const rejectedServer = http.createServer()
+    rejectedServer.on('connect', (req, client) => {
+      client.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="decodo"\r\n\r\n')
+    })
+    await new Promise((resolve) => rejectedServer.listen(0, '127.0.0.1', resolve))
+    try {
+      await assert.rejects(openTunnel('imap.gmail.com', 993, { GMAIL_PROXY: `http://user:topsecret@127.0.0.1:${rejectedServer.address().port}` }), (error) => {
+        assert.match(error.message, /HTTP 407/)
+        assert.match(error.message, /需要代理用户名和密码/)
+        assert.equal(error.message.includes('topsecret'), false)
+        return true
+      })
+    } finally {
+      await new Promise((resolve) => rejectedServer.close(resolve))
+    }
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
 })

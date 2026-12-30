@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../cordis-compat.mjs'
 /**
  * 棋类：默认关闭。启用时挂上 board_* 工具，关闭时卸下并结束当前棋局；已下载的仓库仍留在数据目录。
  */
@@ -45,14 +46,14 @@ export function createBoardsFeature(ctx, getConfig) {
       state.detail = '未启用'
       return
     }
-    if (typeof ctx.plugin !== 'function') {
+    if (!canMountPlugin(ctx)) {
       snapshot = ''
       state.status = 'error'
       state.detail = '宿主不支持挂载子插件（ctx.plugin）'
       return
     }
     try {
-      state.fork = ctx.plugin({
+      state.fork = mountPlugin(ctx, {
         name: 'dsh-workbench-boards',
         apply(sub) {
           sub.inject(['tools'], (toolCtx) => {

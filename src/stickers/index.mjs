@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../cordis-compat.mjs'
 /**
  * 「多模态」› 表情包：默认启用。打开时注册 sticker_search / sticker_save / sticker_send；
  * 关闭时卸下工具，库内文件仍保留在数据目录 stickers/。
@@ -61,14 +62,14 @@ export function createStickersFeature(ctx, getConfig) {
       state.detail = '未启用'
       return
     }
-    if (typeof ctx.plugin !== 'function') {
+    if (!canMountPlugin(ctx)) {
       snapshot = ''
       state.status = 'error'
       state.detail = '宿主不支持挂载子插件（ctx.plugin）'
       return
     }
     try {
-      state.fork = ctx.plugin({
+      state.fork = mountPlugin(ctx, {
         name: 'dsh-workbench-stickers',
         apply(sub) {
           sub.inject(['tools', 'attachments'], (toolCtx) => {

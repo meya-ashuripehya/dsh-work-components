@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../cordis-compat.mjs'
 /**
  * Pre-compaction history feature: register search_pre_compaction when enabled.
  * Default ON — official compaction otherwise permanently hides raw turns from the model surface.
@@ -41,14 +42,14 @@ export function createPreCompactionHistoryFeature(ctx, getConfig) {
       state.detail = '未启用'
       return
     }
-    if (typeof ctx.plugin !== 'function') {
+    if (!canMountPlugin(ctx)) {
       snapshot = ''
       state.status = 'error'
       state.detail = '宿主不支持挂载子插件（ctx.plugin）'
       return
     }
     try {
-      state.fork = ctx.plugin({
+      state.fork = mountPlugin(ctx, {
         name: 'dsh-workbench-pre-compaction-history',
         apply(sub) {
           sub.inject(['tools'], (toolCtx) => {

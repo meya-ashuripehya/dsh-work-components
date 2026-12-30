@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../cordis-compat.mjs'
 /**
  * 沉浸工具（door + 后台助手）：让显式选中的纯对话预设在不跳戏的前提下使用工具。
  *
@@ -233,7 +234,7 @@ export function createImmersiveFeature(ctx, getConfig, options = {}) {
 
   async function start() {
     const myGen = ++gen
-    if (typeof ctx.plugin !== 'function') {
+    if (!canMountPlugin(ctx)) {
       state.status = 'error'
       state.detail = '宿主不支持挂载子插件（ctx.plugin）'
       return
@@ -256,7 +257,7 @@ export function createImmersiveFeature(ctx, getConfig, options = {}) {
         isOwnerTurn,
         getTimeoutMs: () => settings().timeoutMs,
       })
-      fork = ctx.plugin({
+      fork = mountPlugin(ctx, {
         name: 'dsh-workbench-immersive',
         apply(sub) {
           sub.inject(['tools'], (toolCtx) => {

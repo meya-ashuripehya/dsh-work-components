@@ -1,3 +1,4 @@
+import { canMountPlugin, mountPlugin } from '../cordis-compat.mjs'
 /**
  * 「多模态」› GPT Image 2 生图：默认关闭。打开「启用」且已保存 API Key 后，在子插件里注册
  * image_generate / image_edit；关闭或清掉 Key 时卸下。Key 只保存在插件设置（role secret）里，不读环境变量。
@@ -56,14 +57,14 @@ export function createGptImageFeature(ctx, getConfig, { fetchImpl, imagesRoot } 
     if (gen !== state.gen) return
     if (!s.enabled) { snapshot = snap; state.status = 'off'; state.detail = '未启用'; return }
     if (!s.apiKey) { snapshot = snap; state.status = 'disconnected'; state.detail = '未配置 API Key'; return }
-    if (typeof ctx.plugin !== 'function') {
+    if (!canMountPlugin(ctx)) {
       snapshot = ''
       state.status = 'error'
       state.detail = '宿主不支持挂载子插件（ctx.plugin）'
       return
     }
     try {
-      state.fork = ctx.plugin({
+      state.fork = mountPlugin(ctx, {
         name: 'dsh-workbench-gpt-image',
         apply(sub) {
           sub.inject(['tools', 'attachments'], (toolCtx) => {

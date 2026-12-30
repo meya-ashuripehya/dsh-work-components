@@ -24,6 +24,7 @@ const REQUIRED = [
   'package/package.json',
   'package/lib/index.mjs',
   'package/lib/local-loader-worker.mjs',
+  'package/lib/mcp-stdio-bridge.mjs',
   'package/lib/component-sdk.mjs',
   'package/lib/channel-telegram.mjs',
   'package/lib/channel-qq.mjs',
